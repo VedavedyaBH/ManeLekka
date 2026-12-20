@@ -111,8 +111,13 @@ export function findColumns(lines) {
         const cols = {};
         for (const w of near.flatMap(words)) {
             const word = w.str.replace(/[()₹:]/g, "").trim();
-            for (const [name, re] of Object.entries(COLUMNS))
-                if (re.test(word) && cols[name] === undefined) cols[name] = (w.x + w.x2) / 2;
+            for (const [name, re] of Object.entries(COLUMNS)) {
+                if (!re.test(word)) continue;
+                const x = (w.x + w.x2) / 2;
+                // two date columns (Transaction Date and Value Date, IDFC FIRST, Canara): each entry's first date
+                // sits under the left one, whichever is printed first in the stacked heading
+                if (cols[name] === undefined || (name === "date" && x < cols[name])) cols[name] = x;
+            }
         }
         if (Object.keys(cols).length) return { index: i + near.length - 1, cols };
     }
@@ -123,13 +128,59 @@ export function findColumns(lines) {
 const SKIP_DATED = /\b(opening balance|closing balance|balance (b\/f|c\/f|brought|carried)|brought forward|carried forward|b\/f|c\/f)\b/i;
 const SKIP = /\b(opening balance|closing balance|balance (b\/f|c\/f|brought|carried)|brought forward|carried forward|b\/f|c\/f|grand total|total|statement summary|previous balance|total (amount )?due|minimum (amount )?due)\b/i;
 const CARD = /\b(credit card|card ?no\.?|card number|minimum (amount )?due|total (amount )?due|payment due date)\b/i;
+// The bank, from its name near the top of page 1 (first match wins, so longer names come before the shorter
+// ones they contain: "Union Bank of India" before "Bank of India", "South Indian Bank" before "Indian Bank").
 const BANKS = [
     ["HDFC Bank", /hdfc/i],
     ["State Bank of India", /state bank of india|\bsbi\b/i],
     ["ICICI Bank", /icici/i],
+    ["IDFC FIRST Bank", /idfc/i],
+    ["Axis Bank", /axis bank/i],
+    ["Kotak Mahindra Bank", /kotak/i],
+    ["Yes Bank", /\byes bank\b/i],
+    ["IndusInd Bank", /indusind/i],
+    ["IDBI Bank", /\bidbi\b/i],
+    ["RBL Bank", /\brbl bank\b|ratnakar/i],
+    ["Federal Bank", /federal bank/i],
+    ["South Indian Bank", /south indian bank/i],
     ["Karnataka Bank", /karnataka bank/i],
+    ["Karur Vysya Bank", /karur vysya/i],
+    ["City Union Bank", /city union bank/i],
+    ["Tamilnad Mercantile Bank", /tamilnad mercantile/i],
+    ["Bandhan Bank", /bandhan/i],
+    ["AU Small Finance Bank", /\bau small finance|au bank/i],
+    ["Equitas Small Finance Bank", /equitas/i],
+    ["Ujjivan Small Finance Bank", /ujjivan/i],
+    ["Bank of Baroda", /bank of baroda/i],
+    ["Punjab National Bank", /punjab national/i],
+    ["Canara Bank", /canara bank/i],
+    ["Union Bank of India", /union bank of india/i],
+    ["Central Bank of India", /central bank of india/i],
+    ["Indian Overseas Bank", /indian overseas/i],
+    ["UCO Bank", /\buco bank\b/i],
+    ["Bank of Maharashtra", /bank of maharashtra/i],
+    ["Punjab & Sind Bank", /punjab (&|and) sind/i],
+    ["Bank of India", /bank of india/i],
+    ["Indian Bank", /\bindian bank\b/i],
+    ["Standard Chartered", /standard chartered/i],
+    ["HSBC", /\bhsbc\b/i],
+    ["Citibank", /citibank/i],
+    ["DBS Bank", /\bdbs bank\b/i],
+    ["Paytm Payments Bank", /paytm payments bank/i],
+    ["Airtel Payments Bank", /airtel payments bank/i],
 ];
-const IFSC_BANKS = { HDFC: "HDFC Bank", SBIN: "State Bank of India", ICIC: "ICICI Bank", KARB: "Karnataka Bank" };
+// The first four letters of the IFSC code, for statements that print no bank name in their text.
+const IFSC_BANKS = {
+    HDFC: "HDFC Bank", SBIN: "State Bank of India", ICIC: "ICICI Bank", KARB: "Karnataka Bank", IDFB: "IDFC FIRST Bank",
+    UTIB: "Axis Bank", KKBK: "Kotak Mahindra Bank", YESB: "Yes Bank", INDB: "IndusInd Bank", IBKL: "IDBI Bank",
+    RATN: "RBL Bank", FDRL: "Federal Bank", SIBL: "South Indian Bank", KVBL: "Karur Vysya Bank", CIUB: "City Union Bank",
+    TMBL: "Tamilnad Mercantile Bank", BDBL: "Bandhan Bank", AUBL: "AU Small Finance Bank", ESFB: "Equitas Small Finance Bank",
+    UJVN: "Ujjivan Small Finance Bank", BARB: "Bank of Baroda", PUNB: "Punjab National Bank", CNRB: "Canara Bank",
+    UBIN: "Union Bank of India", CBIN: "Central Bank of India", IOBA: "Indian Overseas Bank", UCBA: "UCO Bank",
+    MAHB: "Bank of Maharashtra", PSIB: "Punjab & Sind Bank", BKID: "Bank of India", IDIB: "Indian Bank",
+    SCBL: "Standard Chartered", HSBC: "HSBC", CITI: "Citibank", DBSS: "DBS Bank", PYTM: "Paytm Payments Bank",
+    AIRP: "Airtel Payments Bank",
+};
 
 // Paying the card bill shows on both statements; counted twice it would double the spend, so these are
 // suggested as transfers (left out of totals). The person can switch any row back.
@@ -142,7 +193,9 @@ const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt
  * it column by column, so every entry comes out as one line again.
  */
 function entryLines(lines, start) {
-    const body = lines.slice(start);
+    // the column heading is printed again on every page: those lines are never part of an entry
+    const heading = new Set(lines.slice(Math.max(0, start - 3), start).map((l) => l.text));
+    const body = lines.slice(start).filter((l) => !heading.has(l.text));
     // how far apart this statement prints the lines of one cell: the most common small gap, plus some slack
     const gaps = {};
     body.forEach((l, k) => {
@@ -159,6 +212,42 @@ function entryLines(lines, start) {
         .filter((d) => d.length)
         .map((d) => Math.max(...d));
     const lead = anchors.length > 1 && above.length >= anchors.length * 0.6 ? Math.max(...above) + 1 : 0;
+    // Others (IDFC FIRST) centre a wrapped description on its entry: a line above the date line, one on it, one
+    // below. Then most entries have text above them that is nearer to them than to the entry before, and each
+    // such line goes to whichever entry it is nearer to.
+    const nearAbove = anchors.filter((a, i) => {
+        const prev = anchors[i - 1];
+        return body.some(
+            (l) => l.page === a.page && !anchors.includes(l) && !SKIP.test(l.text) && l.y > a.y && l.y - a.y <= wrapGap &&
+                (!prev || prev.page !== a.page || prev.y - l.y > l.y - a.y),
+        );
+    }).length;
+    const centred = !lead && anchors.length > 2 && nearAbove >= anchors.length * 0.6;
+    // In a centred statement, the text lines between two entries are split at the widest gap between them: the
+    // lines above it end the first entry's description, the lines below it start the next one's.
+    const toNext = new Set();
+    if (centred) {
+        anchors.forEach((b, i) => {
+            const a = anchors[i - 1];
+            const between = body.filter(
+                (l) => l.page === b.page && !anchors.includes(l) && !SKIP.test(l.text) && l.y > b.y && (!a || a.page !== b.page || l.y < a.y),
+            ); // top to bottom
+            if (!a || a.page !== b.page) {
+                // the first entry on a page: only the lines right above it, each within a wrapped line's reach
+                let y = b.y;
+                for (const l of [...between].reverse()) {
+                    if (l.y - y > wrapGap) break;
+                    toNext.add(l);
+                    y = l.y;
+                }
+                return;
+            }
+            const ys = [a.y, ...between.map((l) => l.y), b.y];
+            let cut = 0, widest = -1;
+            for (let j = 0; j < ys.length - 1; j++) if (ys[j] - ys[j + 1] > widest) (widest = ys[j] - ys[j + 1]), (cut = j);
+            between.slice(cut).forEach((l) => toNext.add(l));
+        });
+    }
 
     // `seg` is the length of a cell's last printed line: HDFC cuts long narrations at a fixed width (about 40
     // characters), even in the middle of a word, so after a full-width line the next one is joined without a space.
@@ -168,7 +257,24 @@ function entryLines(lines, start) {
     long.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
     const [width, seen] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
     const fixedWidth = seen >= 3 && seen >= long.length * 0.5 ? Number(width) : 0; // most long lines cut at one width
-    const blocks = anchors.map((a) => ({ page: a.page, y: a.y, lastY: a.y, cells: a.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0), seg: c.str.trim().length })), text: a.text }));
+    // IDFC FIRST cuts by width instead: a column whose text lines mostly end at the same right edge is cut there,
+    // mid-word, so a line ending at that edge joins the next one without a space. Ragged, word-wrapped columns
+    // (ICICI) have no such edge.
+    const byLeft = {};
+    for (const l of body)
+        for (const c of l.cells) {
+            const t = c.str.trim();
+            if (t.length < 8 || parseAmount(t) || parseDate(t) || !c.w) continue;
+            (byLeft[Math.round(c.x / 4)] ??= []).push(c.x + c.w);
+        }
+    const edges = [];
+    for (const [left, rights] of Object.entries(byLeft)) {
+        if (rights.length < 8) continue;
+        const right = Math.max(...rights);
+        if (rights.filter((r) => right - r < 6).length >= rights.length * 0.6) edges.push({ left: Number(left) * 4, right });
+    }
+    const atEdge = (x, x2) => edges.some((e) => Math.abs(x - e.left) < 6 && e.right - x2 < 6);
+    const blocks = anchors.map((a) => ({ page: a.page, y: a.y, lastY: a.y, cells: a.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0), seg: c.str.trim().length, end: c.x + (c.w || 0) })), text: a.text }));
     const fold = (block, line, before) => {
         for (const c of line.cells) {
             const x2 = c.x + (c.w || 0);
@@ -179,24 +285,34 @@ function entryLines(lines, start) {
             }
             const s = c.str.trim(), t = best?.str.trim();
             if (best) {
-                const cut = fixedWidth && best.seg >= fixedWidth - 1 && /[A-Za-z0-9.]$/.test(t) && /^[A-Za-z0-9]/.test(s); // a word split by the wrap
-                best.str = before ? `${s} ${t}` : /[-/]$/.test(t) || cut ? t + s : `${t} ${s}`;
+                const word = (a, b) => /[A-Za-z0-9.]$/.test(a) && /^[A-Za-z0-9]/.test(b);
+                const cut = (fixedWidth && best.seg >= fixedWidth - 1 && word(t, s)) || (atEdge(best.x, best.end) && word(t, s)); // a word split by the wrap
+                const cutAbove = atEdge(c.x, x2) && (word(s, t) || /[-/]$/.test(s)); // the line above ends at the edge
+                best.str = before ? (cutAbove ? s + t : `${s} ${t}`) : /[-/]$/.test(t) || cut ? t + s : `${t} ${s}`;
+                if (!before) best.end = x2;
                 best.seg = s.length;
                 best.x = Math.min(best.x, c.x);
                 best.x2 = Math.max(best.x2, x2);
                 best.w = best.x2 - best.x;
-            } else block.cells.push({ ...c, x2, seg: c.str.trim().length });
+            } else block.cells.push({ ...c, x2, seg: c.str.trim().length, end: x2 });
         }
         block.cells.sort((a, b) => a.x - b.x);
         block.text = block.cells.map((c) => c.str.trim()).join(" ");
     };
     let k = -1; // index of the block the lines below belong to
+    let pending = []; // lines above the next entry, top to bottom; folded into it when it is reached
     for (const line of body) {
         const at = anchors.indexOf(line);
-        if (at >= 0) { k = at; continue; }
+        if (at >= 0) {
+            for (const l of pending.reverse()) fold(blocks[at], l, true); // each goes in front: last one first
+            pending = [];
+            k = at;
+            continue;
+        }
         if (SKIP.test(line.text)) { if (k >= 0) blocks[k].lastY = -Infinity; continue; }
         const next = blocks[k + 1];
-        if (lead && next && next.page === line.page && line.y > next.y && line.y - next.y <= lead) { fold(next, line, true); continue; }
+        if (lead && next && next.page === line.page && line.y > next.y && line.y - next.y <= lead) { pending.push(line); continue; }
+        if (toNext.has(line)) { pending.push(line); continue; }
         const cur = blocks[k];
         // a wrapped cell sits right under its entry (or under the text already folded into it)
         if (cur && line.page === cur.page && cur.lastY - line.y < wrapGap) { fold(cur, line, false); cur.lastY = line.y; }

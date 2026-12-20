@@ -97,6 +97,17 @@ export const TYPES = [
     // ---- bank passbooks ----
     { id: "imps-fee", match: /\bimps p2p\b|\bimps (charges?|chgs?|comm)\b/i, say: () => "IMPS charges" },
     {
+        // IDFC FIRST: UPI/DR/<ref>/<payee>/<bank code>/<start of the UPI id>/<note>  (CR for money in)
+        id: "upi-idfc",
+        match: /\bupi\/(dr|cr)\/\d+\//i,
+        say: (_, dir, text) => {
+            const parts = text.replace(/^.*?\bupi\/(dr|cr)\/\d+\//i, "").split("/").map((p) => p.trim());
+            const name = readable(parts[0] ?? "");
+            const note = goodNote(parts.slice(3).join(" ").replace(/\bupi\b/gi, "").trim());
+            return join(`UPI payment ${party(dir)} ${name ? tidy(name) : appOf(text) ?? "someone"}`, note ? tidy(note) : "");
+        },
+    },
+    {
         id: "upi",
         match: /\bupi[/-]/i,
         say: (_, dir, text) => {
@@ -158,7 +169,16 @@ export const TYPES = [
         return `Bill payment${p.length ? `: ${tidy(p.at(-1))}` : ""}`;
     } },
     { id: "interest", match: /\b(int\.?\s?pd|interest|int\.?\s?cr|credit interest)\b/i, say: (_, dir) => (dir === "in" ? "Interest credited" : "Interest charged") },
-    { id: "salary", match: /\bsal(ary)?\b/i, say: (_, __, text) => `Salary${(p => (p ? `: ${tidy(p)}` : ""))(pieces(text.replace(/\bsal(ary)?\b/i, ""), /[/-]/)[0])}` },
+    {
+        id: "salary",
+        match: /\bsal(ary)?\b/i,
+        say: (_, __, text) => {
+            // the employer usually follows the word ("02 Salary ACME TECHNOLOGIES"); otherwise the first readable piece
+            const after = readable(text.match(/\bsal(ary)?\b[\s:-]*([A-Za-z][A-Za-z .&]{2,40})/i)?.[2] ?? "");
+            const p = after && !BANK.test(after) && !GENERIC.test(after) ? after : pieces(text.replace(/\bsal(ary)?\b/i, ""), /[/-]/)[0];
+            return `Salary${p ? `: ${tidy(p)}` : ""}`;
+        },
+    },
     { id: "cheque", match: /\b(chq|cheque|clg|clearing)\b/i, say: (_, dir) => (dir === "in" ? "Cheque deposited" : "Cheque payment") },
     { id: "charges", match: /\b(sms charges|chrg|charges|amc|min bal)\b/i, say: () => "Bank charges" },
     { id: "cash-deposit", match: /\b(cash dep|by cash|cash deposit)\b/i, say: () => "Cash deposit" },

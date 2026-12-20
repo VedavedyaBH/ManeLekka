@@ -210,7 +210,7 @@ export default function Guide({ ws }) {
                     </li>
                     <li>
                         To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card
-                        statement (HDFC, SBI, ICICI, Karnataka Bank and similar). It is read on your device; the file and its
+                        statement (HDFC, SBI, ICICI, Axis, Kotak, IDFC FIRST, Bank of Baroda, PNB, Canara and most other Indian banks). It is read on your device; the file and its
                         password are never uploaded. Check the list, untick what you don't want, and add the rest. Paying the card
                         bill is marked as a transfer so it isn't counted twice, and entries already in the account are skipped.
                         Imported entries carry an <Ui>Imported</Ui> tag. If a statement was read wrongly, choose{" "}

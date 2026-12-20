@@ -13,7 +13,16 @@ const TYPES = [
     ["transfer", "Transfer"],
 ];
 // words in an account's name that point to the bank a statement came from
-const BANK_WORDS = { "HDFC Bank": ["hdfc"], "State Bank of India": ["sbi", "state bank"], "ICICI Bank": ["icici"], "Karnataka Bank": ["karnataka", "kbl"] };
+const BANK_WORDS = {
+    "HDFC Bank": ["hdfc"], "State Bank of India": ["sbi", "state bank"], "ICICI Bank": ["icici"], "Karnataka Bank": ["karnataka", "kbl"],
+    "IDFC FIRST Bank": ["idfc"], "Axis Bank": ["axis"], "Kotak Mahindra Bank": ["kotak"], "Yes Bank": ["yes bank", "yes"], "IndusInd Bank": ["indusind"],
+    "IDBI Bank": ["idbi"], "RBL Bank": ["rbl"], "Federal Bank": ["federal"], "South Indian Bank": ["south indian", "sib"], "Karur Vysya Bank": ["karur", "kvb"],
+    "City Union Bank": ["city union", "cub"], "Tamilnad Mercantile Bank": ["tmb", "tamilnad"], "Bandhan Bank": ["bandhan"], "AU Small Finance Bank": ["au bank", "au small"],
+    "Equitas Small Finance Bank": ["equitas"], "Ujjivan Small Finance Bank": ["ujjivan"], "Bank of Baroda": ["baroda", "bob"], "Punjab National Bank": ["pnb", "punjab national"],
+    "Canara Bank": ["canara"], "Union Bank of India": ["union"], "Central Bank of India": ["central bank"], "Indian Overseas Bank": ["iob", "overseas"], "UCO Bank": ["uco"],
+    "Bank of Maharashtra": ["maharashtra"], "Punjab & Sind Bank": ["sind"], "Bank of India": ["bank of india", "boi"], "Indian Bank": ["indian bank"],
+    "Standard Chartered": ["standard chartered", "stanchart", "scb"], "HSBC": ["hsbc"], "Citibank": ["citi"], "DBS Bank": ["dbs"], "Paytm Payments Bank": ["paytm"], "Airtel Payments Bank": ["airtel"],
+};
 
 export default function ImportStatement({ ws, close }) {
     const { data, send } = ws;
