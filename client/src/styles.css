@@ -168,7 +168,7 @@ td.left,th.left{text-align:left}
 .lp .pw button.eye:hover{color:var(--ink)}
 .lp .pw{display:flex}
 /* Landing page (signed out): light and simple, unlike the dark app */
-.lp{--ink:#0d1b1e;--dim:#52646a;--line:#e3eae9;--soft:#f3f7f6;--brand:#0e8f78;--brand-ink:#fff;background:#fff;color:var(--ink);min-height:100vh;overflow-x:hidden;font-size:16px}
+.lp{--ink:#0d1b1e;--dim:#52646a;--line:#e3eae9;--soft:#f3f7f6;--brand:#0e8f78;--brand-ink:#fff;background:#fff;color:var(--ink);min-height:100vh;overflow-x:clip;font-size:16px}
 .lp-wrap{max-width:1140px;margin:0 auto;padding:0 20px}
 .lp a{color:inherit;text-decoration:none}
 .lp h1{font-size:clamp(2.3rem,6vw,4.2rem);line-height:1.04;letter-spacing:-.035em;margin:.5rem auto 1.1rem;max-width:15ch;font-weight:700}
@@ -289,6 +289,12 @@ td.left,th.left{text-align:left}
 .lp-show{padding:0 12% 16% 0}.lp-phone{width:34%;border-radius:20px;padding:4px}.lp-phone video{border-radius:16px}
 .lp-browser{border-radius:10px}.lp-browser-bar{height:22px}.lp-browser-bar span{display:none}
 .lp-card{padding:1.8rem 1.2rem}
+/* phones: the two text cards stack like a deck. The first pins under the header and the second slides over it,
+   leaving the first card's top edge in view */
+.lp-more-grid{display:block}
+.lp-more-grid::after{content:"";display:block;height:45vh} /* scroll room: the deck stays stacked until you scroll past it */
+.lp-more .lp-card{position:sticky;top:72px;margin-bottom:1rem;box-shadow:0 -6px 24px rgba(13,40,36,.08)}
+.lp-more .lp-card+.lp-card{top:88px;margin-bottom:0;background:#e8f5f2;border-color:#cfe8e2}
 }
 /* Invitations (app admins) */
 .invite{padding:.6rem 0;border-bottom:1px solid var(--line)}.invite:last-child{border:0}
