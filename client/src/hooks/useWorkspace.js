@@ -3,13 +3,20 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
-export const VIEWS = ["Overview", "Report", "Settings"];
+export const VIEWS = ["Overview", "Balance sheet", "Report", "Rules", "Settings"];
 
 export function useWorkspace(enabled) {
     const [orgs, setOrgs] = useState([]);
     const [sel, setSel] = useState(); // id of the selected org
     const [data, setData] = useState(); // Overview and Settings payload for the selected org
     const [report, setReport] = useState(); // Report payload (only loaded on the Report view)
+    const [sheet, setSheet] = useState(); // Balance sheet payload (only loaded on that view)
+    // "mine": only accounts the user holds; "house": the whole house as they may see it. Kept between visits.
+    const [scope, setScopeState] = useState(() => (localStorage.scope === "mine" ? "mine" : "house"));
+    const setScope = (s) => {
+        localStorage.scope = s;
+        setScopeState(s);
+    };
     const [shared, setShared] = useState([]); // totals other families share with this user
     const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
     const [view, setView] = useState(VIEWS[0]);
@@ -28,9 +35,13 @@ export function useWorkspace(enabled) {
                 sel || open.find((o) => o.type === "group")?.id || open[0]?.id;
             setSel(id);
             if (id) {
-                setData(await api(`/orgs/${id}?month=${month}`));
+                const overview = await api(`/orgs/${id}?month=${month}&scope=${scope}`);
+                setData(overview);
                 if (view === "Report")
-                    setReport(await api(`/orgs/${id}/report?month=${month}`));
+                    setReport(await api(`/orgs/${id}/report?month=${month}&scope=${scope}`));
+                // the house's sheet is for owners; everyone else sees their own
+                if (view === "Balance sheet")
+                    setSheet(await api(`/orgs/${id}/balance-sheet?scope=${overview.owner ? scope : "mine"}`));
             }
             setShared(await api("/shared?month=" + month));
             setError("");
@@ -43,9 +54,10 @@ export function useWorkspace(enabled) {
     useEffect(() => {
         if (enabled) {
             setReport();
+            setSheet();
             load();
         }
-    }, [enabled, sel, month, view]);
+    }, [enabled, sel, month, view, scope]);
 
     /** Calls the API, then refreshes everything on screen. Errors are thrown to the caller (usually <Form>). */
     /** Calls the API, reloads everything, and returns the API's reply. */
@@ -82,5 +94,8 @@ export function useWorkspace(enabled) {
         setError,
         send,
         confirmDo,
+        sheet,
+        scope,
+        setScope,
     };
 }

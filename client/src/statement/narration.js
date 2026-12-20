@@ -6,7 +6,7 @@
 // The first row that matches wins, so put specific rows before general ones.
 // Rows marked `card: true` apply to credit card statements only.
 
-const BANK = /\b(bank|bk|ltd bank)\b|^(sbi|hdfc|icici|axis|kotak|yes|indusind|canara|union|baroda|pnb|idfc|federal|kbl)\b/i;
+const BANK = /\b(bank|bk|ltd bank)\b|^(sbi|hdfc|icici|axis|kotak|yes|indusind|canara|union|baroda|pnb|idfc|federal|kbl)\b|^(ICIC|HDFC|SBIN|UTIB|KKBK|KARB|CNRB|BARB|PUNB|IDIB|UBIN|YESB|INDB|FDRL|IDFB|CITI|BOFA|SCBL|HSBC|DBSS)$/i; // names, or the 4-letter IFSC bank codes
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const GENERIC = /^(upi|imps|neft|rtgs|mmt|ach|nach|payment|payment fr?o?m?|payment to|payment on|pay to|transfer|imps transactio?n?|neft transfer|na|null|trxn|nach trxn|txn|cr|dr|ref)$/i;
 
@@ -20,7 +20,8 @@ function noise(p) {
         /^\d{5,}$/.test(s) || // reference number
         /^[A-Za-z]{0,4}\d{6,}/.test(s) || // reference with a short prefix
         (/\d/.test(s) && /[A-Za-z]/.test(s) && !/\s/.test(s) && s.length >= 10) || // mixed id like ICIdb873d4f8...
-        /^oid/i.test(s) // payment-gateway order ids
+        /^oid/i.test(s) || // payment-gateway order ids
+        /^x{3,}/i.test(s) // masked account numbers
     );
 }
 
@@ -94,6 +95,7 @@ export const TYPES = [
     { id: "card-fee", card: true, match: /\b(annual fee|late fee|finance charge|joining fee|fuel surcharge)\b/i, say: (_, __, text) => tidy(text.match(/\b(annual fee|late fee|finance charges?|joining fee|fuel surcharge)\b/i)[0]) },
 
     // ---- bank passbooks ----
+    { id: "imps-fee", match: /\bimps p2p\b|\bimps (charges?|chgs?|comm)\b/i, say: () => "IMPS charges" },
     {
         id: "upi",
         match: /\bupi[/-]/i,

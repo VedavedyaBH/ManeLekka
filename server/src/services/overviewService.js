@@ -8,6 +8,8 @@ import { need, hasRole, seesAll, SUPER, WRITE } from "./accessService.js";
 import { categoriesFor } from "./categoryService.js";
 import { sharedBy } from "./linkService.js";
 import { isAppAdmin } from "./inviteService.js";
+import { rulesFor } from "./ruleService.js";
+import { netWorthFor } from "./netWorthService.js";
 import {
     totals,
     contributions,
@@ -21,7 +23,9 @@ const pairs = (rows) => [
     ...new Map(rows.map((m) => [m.userId, [m.userId, label(m.user)]])).values(),
 ];
 
-export async function getOverview(uid, id, month) {
+/** scope "mine": the figures and entries of accounts this user holds; anything else: the whole house as they may see it. */
+export async function getOverview(uid, id, month, scope) {
+    const mine = scope === "mine";
     const { orgs, roles } = await need(uid, id);
     const has = (orgId, allowed) => hasRole(roles, orgId, allowed);
     const all = seesAll(roles, id); // may see everyone's income here
@@ -30,7 +34,7 @@ export async function getOverview(uid, id, month) {
     const root = rootOf(orgs, id);
 
     const ids = below(orgs, id);
-    const { where, ...sums } = await totals(ids, uid, period(month), all);
+    const { where, ...sums } = await totals(ids, uid, period(month), all, mine);
     const people = await contributions(where);
 
     // --- accounts: what each one lets this user do ---------------------------------------------
@@ -67,7 +71,7 @@ export async function getOverview(uid, id, month) {
             import: { select: { id: true, source: true, createdAt: true, _count: { select: { txns: true } } } },
         },
         orderBy: { date: "desc" },
-        take: 200,
+        take: 1000, // the Overview shows them 25 to a page
     });
     const entries = entryRows
         .filter(
@@ -173,13 +177,22 @@ export async function getOverview(uid, id, month) {
         canManage: has(id, ["owner", "admin"]),
         canAddCategory: hasRole(roles, root.id, SUPER),
         // the numbers
-        totals: all ? sums : { revenue: sums.revenue, costs: sums.costs },
+        totals: all || mine ? sums : { revenue: sums.revenue, costs: sums.costs },
+        scope: mine ? "mine" : "house",
+        // holds an account here, so the Mine view and a personal balance sheet make sense
+        hasOwn: (await db.account.count({ where: { orgId: { in: ids }, ownerId: uid } })) > 0,
         people: all
             ? people
             : people.map(({ name, expense }) => ({ name, expense })),
-        history: await history(ids, uid, month, all),
+        history: await history(ids, uid, month, all, mine),
         spend: await spendByCategory(where),
         categories: await categoriesFor(root.id),
+        // balance sheet headline (owners only: it includes everyone's income)
+        balance:
+            all || mine
+                ? (({ total, cash, assets, liabilities }) => ({ total, cash, assets, liabilities }))(await netWorthFor(orgs, ids, uid, roles, mine))
+                : null,
+        rules: await rulesFor(root.id), // import rules, applied while a statement is reviewed
         // lists
         accounts,
         entries,

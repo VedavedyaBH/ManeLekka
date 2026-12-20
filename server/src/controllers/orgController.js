@@ -15,11 +15,11 @@ export const removeHouse = handle((req) =>
     orgs.removeHouse(req.uid, req.params.id),
 );
 export const overview = handle((req) =>
-    getOverview(req.uid, req.params.id, req.query.month),
+    getOverview(req.uid, req.params.id, req.query.month, req.query.scope),
 );
 export const trend = handle((req) =>
-    getTrend(req.uid, req.params.id, req.query.month, req.query.step),
+    getTrend(req.uid, req.params.id, req.query.month, req.query.step, req.query.scope),
 );
 export const report = handle((req) =>
-    getReport(req.uid, req.params.id, req.query.month),
+    getReport(req.uid, req.params.id, req.query.month, req.query.scope),
 );

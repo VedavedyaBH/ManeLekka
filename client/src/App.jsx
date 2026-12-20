@@ -12,6 +12,8 @@ import Guide from './views/Guide.jsx';
 import Overview from './views/Overview.jsx';
 import ReportView from './views/ReportView.jsx';
 import Settings from './views/Settings.jsx';
+import BalanceSheet from './views/BalanceSheet.jsx';
+import Rules from './views/Rules.jsx';
 
 export default function App() {
   const [signedIn, setSignedIn] = useState(hasToken());
@@ -26,19 +28,28 @@ export default function App() {
 
   const { data, view } = ws;
   return <>
-    <Header title={data?.project} views={data?.appAdmin ? [...VIEWS, 'Invitations'] : VIEWS} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
+    <Header title={data?.project} views={[...VIEWS.filter(v => v !== 'Balance sheet' || data?.owner || data?.hasOwn), ...(data?.appAdmin ? ['Invitations'] : [])]} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
     <main className="app">
       <nav><h2>Organisation</h2><Tree orgs={ws.orgs} sel={ws.sel} pick={ws.setSel} /></nav>
       <div>
         <div className="title">
           <h1>{ws.org?.name}</h1>
           {/* the month only matters where figures are shown */}
+          {/* Mine / Whole house: for people who hold accounts here (owners can also see the whole house's balance sheet) */}
+          {(view === 'Overview' || view === 'Report' || (view === 'Balance sheet' && data?.owner)) && data?.hasOwn && (
+            <div className="segmented scope" role="group" aria-label="Whose figures">
+              <button type="button" aria-pressed={ws.scope === 'mine'} onClick={() => ws.setScope('mine')}>Mine</button>
+              <button type="button" aria-pressed={ws.scope !== 'mine'} onClick={() => ws.setScope('house')}>{ws.org?.type === 'group' ? 'Whole family' : 'Whole house'}</button>
+            </div>
+          )}
           {(view === 'Overview' || view === 'Report') && <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />}
         </div>
         <p className="error">{ws.error}</p>
         {/* key={ws.sel} resets the open "add entry" form when another org is selected */}
         {view === 'Overview' && data && <Overview key={ws.sel} ws={ws} />}
         {view === 'Report' && <ReportView ws={ws} />}
+        {view === 'Balance sheet' && data && <BalanceSheet ws={ws} />}
+        {view === 'Rules' && data && <Rules ws={ws} />}
         {view === 'Settings' && data && <Settings ws={ws} />}
         {view === 'Invitations' && <Invitations ws={ws} />}
         {view === 'Guide' && <Guide ws={ws} />}

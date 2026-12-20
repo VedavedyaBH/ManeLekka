@@ -78,6 +78,8 @@ export async function removeHouse(uid, id) {
             },
         }),
         db.category.deleteMany({ where: { orgId: { in: ids } } }),
+        db.holding.deleteMany({ where: { orgId: { in: ids } } }),
+        db.rule.deleteMany({ where: { orgId: { in: ids } } }),
         db.grant.deleteMany({ where: { orgId: { in: ids } } }),
         ...[...ids]
             .reverse()

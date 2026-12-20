@@ -96,7 +96,12 @@ const COLUMNS = {
 export function findColumns(lines) {
     for (let i = 0; i < lines.length; i++) {
         // a header can be stacked over up to three lines ("Transaction" over "Date", "Withdrawal" over "Amount (INR)")
-        const near = lines.slice(i, i + 3).filter((l) => l.page === lines[i].page && lines[i].y - l.y < 18);
+        const near = [];
+        for (const l of lines.slice(i, i + 3)) {
+            // stop at the first entry: a line with money on it is data, not part of the heading
+            if (l.page !== lines[i].page || lines[i].y - l.y >= 18 || (near.length && words(l).some((w) => parseAmount(w.str)))) break;
+            near.push(l);
+        }
         // column labels are short; a notice that happens to say "date ... details ... credit" is not a header
         if (near.some((l) => l.cells.some((c) => c.str.trim().length > 40))) continue;
         const text = near.map((l) => l.text).join(" ").toLowerCase();
@@ -124,6 +129,8 @@ const BANKS = [
     ["ICICI Bank", /icici/i],
     ["Karnataka Bank", /karnataka bank/i],
 ];
+const IFSC_BANKS = { HDFC: "HDFC Bank", SBIN: "State Bank of India", ICIC: "ICICI Bank", KARB: "Karnataka Bank" };
+
 // Paying the card bill shows on both statements; counted twice it would double the spend, so these are
 // suggested as transfers (left out of totals). The person can switch any row back.
 const CARD_PAYMENT_IN_CARD = /\b(payment|paymt|pymt|thank ?you|autopay|auto ?debit|bbps|neft|imps|upi)\b/i;
@@ -136,6 +143,14 @@ const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt
  */
 function entryLines(lines, start) {
     const body = lines.slice(start);
+    // how far apart this statement prints the lines of one cell: the most common small gap, plus some slack
+    const gaps = {};
+    body.forEach((l, k) => {
+        const g = k && body[k - 1].page === l.page ? Math.round(body[k - 1].y - l.y) : 0;
+        if (g >= 6 && g <= 24) gaps[g] = (gaps[g] || 0) + 1;
+    });
+    const pitch = Number(Object.entries(gaps).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 12);
+    const wrapGap = Math.max(16, pitch + 3);
     const anchors = body.filter((l) => words(l).some((w) => parseAmount(w.str)));
     // Some statements (ICICI passbooks) start each description a few points above the line with the date and
     // amounts. If most entries have text just above them, that text belongs to them, not to the entry before.
@@ -145,7 +160,15 @@ function entryLines(lines, start) {
         .map((d) => Math.max(...d));
     const lead = anchors.length > 1 && above.length >= anchors.length * 0.6 ? Math.max(...above) + 1 : 0;
 
-    const blocks = anchors.map((a) => ({ page: a.page, y: a.y, lastY: a.y, cells: a.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0) })), text: a.text }));
+    // `seg` is the length of a cell's last printed line: HDFC cuts long narrations at a fixed width (about 40
+    // characters), even in the middle of a word, so after a full-width line the next one is joined without a space.
+    // That is only assumed when most long lines in the statement have exactly the same length.
+    const long = anchors.flatMap((a) => a.cells.map((c) => c.str.trim().length)).filter((n) => n >= 30);
+    const counts = {};
+    long.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
+    const [width, seen] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+    const fixedWidth = seen >= 3 && seen >= long.length * 0.5 ? Number(width) : 0; // most long lines cut at one width
+    const blocks = anchors.map((a) => ({ page: a.page, y: a.y, lastY: a.y, cells: a.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0), seg: c.str.trim().length })), text: a.text }));
     const fold = (block, line, before) => {
         for (const c of line.cells) {
             const x2 = c.x + (c.w || 0);
@@ -156,11 +179,13 @@ function entryLines(lines, start) {
             }
             const s = c.str.trim(), t = best?.str.trim();
             if (best) {
-                best.str = before ? `${s} ${t}` : /[-/]$/.test(t) ? t + s : `${t} ${s}`;
+                const cut = fixedWidth && best.seg >= fixedWidth - 1 && /[A-Za-z0-9.]$/.test(t) && /^[A-Za-z0-9]/.test(s); // a word split by the wrap
+                best.str = before ? `${s} ${t}` : /[-/]$/.test(t) || cut ? t + s : `${t} ${s}`;
+                best.seg = s.length;
                 best.x = Math.min(best.x, c.x);
                 best.x2 = Math.max(best.x2, x2);
                 best.w = best.x2 - best.x;
-            } else block.cells.push({ ...c, x2 });
+            } else block.cells.push({ ...c, x2, seg: c.str.trim().length });
         }
         block.cells.sort((a, b) => a.x - b.x);
         block.text = block.cells.map((c) => c.str.trim()).join(" ");
@@ -174,7 +199,7 @@ function entryLines(lines, start) {
         if (lead && next && next.page === line.page && line.y > next.y && line.y - next.y <= lead) { fold(next, line, true); continue; }
         const cur = blocks[k];
         // a wrapped cell sits right under its entry (or under the text already folded into it)
-        if (cur && line.page === cur.page && cur.lastY - line.y < 16) { fold(cur, line, false); cur.lastY = line.y; }
+        if (cur && line.page === cur.page && cur.lastY - line.y < wrapGap) { fold(cur, line, false); cur.lastY = line.y; }
         else if (cur) cur.lastY = -Infinity; // anything further down is not part of this entry
     }
     return blocks;
@@ -199,13 +224,31 @@ export function cleanNote(text) {
  * Each row: {date, description, amount, direction: "in" | "out", sure, transfer}. `sure` is false when the
  * direction was a guess; `transfer` marks a likely card bill payment.
  */
+// "IMPS to Vedavedya B H" with holder "vedavedya b h": the other side of a transfer is the holder themselves
+const ownName = (sentence, holder) => {
+    const party = sentence.match(/^(?:IMPS|NEFT|RTGS|UPI payment) (?:to|from) ([^:]+)$/i)?.[1]?.trim().toLowerCase();
+    return !!party && party.length >= 4 && (party === holder || holder.startsWith(party) || party.startsWith(holder));
+};
+
 export function readStatement(items) {
     const lines = toLines(items);
     const all = lines.map((l) => l.text).join("\n");
 
     // the bank's name from the top of the first page (descriptions further down name other banks' cards)
     const top = lines.filter((l) => l.page === 1).slice(0, 8).map((l) => l.text).join("\n");
-    const bank = BANKS.find(([, re]) => re.test(top))?.[0] ?? null;
+    // some statements never print the bank's name, only its IFSC code ("RTGS/NEFT IFSC : HDFC0001234")
+    const ifsc = lines.filter((l) => l.page === 1).slice(0, 40).map((l) => l.text).join(" ").match(/\bifsc\b[^A-Z]{0,12}([A-Z]{4})0[A-Z0-9]{6}/i)?.[1]?.toUpperCase();
+    const bank = BANKS.find(([, re]) => re.test(top))?.[0] ?? IFSC_BANKS[ifsc] ?? null;
+    // the account holder, printed near the top ("MR. VEDAVEDYA B H"): money sent to or from the same name is a
+    // move between their own accounts, not spending or income
+    const holder = lines
+        .filter((l) => l.page === 1)
+        .slice(0, 30)
+        .map((l) => l.text.match(/\b(?:mr|mrs|ms|miss|dr|m\/s)\.?\s+([a-z][a-z .]{3,40}?)(?=\s{2,}|\s+(?:phone|email|cust|account|a\/c|state|city|address)\b|$)/i)?.[1])
+        .find(Boolean)
+        ?.replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
     const { index: headerAt, cols } = findColumns(lines);
     // Withdrawal / Deposit / Balance columns mean a passbook, whatever the fine print mentions
     const kind = cols.in !== undefined || cols.out !== undefined || cols.balance !== undefined ? "bank" : CARD.test(all) ? "card" : "bank";
@@ -311,7 +354,8 @@ export function readStatement(items) {
         r.transfer =
             kind === "card"
                 ? r.direction === "in" && CARD_PAYMENT_IN_CARD.test(r.original) && !/refund|reversal|cashback/i.test(r.original)
-                : r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.original); // the bank's words, not our sentence
+                : (r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.original)) || // the bank's words, not our sentence
+                  (!!holder && ownName(r.description, holder));
         delete r.balance;
     }
     return { kind, bank, rows, opening };

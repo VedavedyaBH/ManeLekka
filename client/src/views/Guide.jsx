@@ -232,6 +232,23 @@ export default function Guide({ ws }) {
                         <Ui>Report</Ui> is a statement for the month and the calendar quarter, category by category.
                         Use your browser's Print to save it as a PDF.
                     </li>
+                    <li>
+                        If you hold accounts of your own, switch between <Ui>Mine</Ui> and <Ui>Whole house</Ui> at the top of
+                        the Overview, Report and Balance sheet. Mine shows only accounts you hold (not joint ones), with your own
+                        investments and loans.
+                    </li>
+                    <li>
+                        <Ui>Balance sheet</Ui> shows net assets (book value): cash and bank, plus investments, minus
+                        borrowings. Everyone with an account sees their own; only owners see the whole house's. The Report
+                        adds it under the income statement, at the end of the month and the quarter. Set each account's starting balance there, then add investments and loans and link each to
+                        a category. Money put in under the linked category (for example Investments or Loan payment) moves into
+                        that investment or pays off that loan.
+                    </li>
+                    <li>
+                        <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when an expense's
+                        description contains "paytm", file it under Investments. The Super Owner adds them; they apply to the
+                        next import.
+                    </li>
                     <li>Select the family to see everything together, or a house to see just that house.</li>
                 </ol>
             </section>
