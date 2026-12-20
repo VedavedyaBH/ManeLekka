@@ -1,0 +1,300 @@
+// "Getting started": a plain-English walkthrough of what to do after signing in, from setting up
+// houses to bringing in family members and sharing with another family. Opened from the menu
+// and from the hint on the Overview. Static text: what each person can do is still decided by the server.
+import { useState } from "react";
+
+const STEPS = [
+    ["setup", "Set up your family"],
+    ["accounts", "Add bank accounts"],
+    ["people", "Bring in family members"],
+    ["money", "Record income and expenses"],
+    ["reports", "Read the reports"],
+    ["share", "Share with another family"],
+    ["access", "Let a house owner view another house"],
+    ["passwords", "Passwords"],
+    ["phone", "Use it on your phone"],
+];
+
+/** A label the user will see on screen, shown the same way every time. */
+const Ui = ({ children }) => <b className="ui">{children}</b>;
+
+function CopyId({ id, name }) {
+    const [copied, setCopied] = useState(false);
+    return (
+        <p className="guide-id">
+            <span>
+                ID of <b>{name}</b>:
+            </span>
+            <code>{id}</code>
+            <button
+                className="ghost"
+                onClick={async () => {
+                    await navigator.clipboard?.writeText(id);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1600);
+                }}
+            >
+                {copied ? "Copied" : "Copy"}
+            </button>
+        </p>
+    );
+}
+
+export default function Guide({ ws }) {
+    const { org, sel, data, setView } = ws;
+    const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return (
+        <div className="guide">
+            <section className="card guide-intro">
+                <h1>Getting started</h1>
+                <p>
+                    ManeLekka works like a company group. Your <b>family</b> is the group at the top. Under it are{" "}
+                    <b>houses</b>, each with its own people, bank accounts and entries. Everything you do applies to
+                    whatever is selected in the <Ui>Organisation</Ui> list on the left (on a phone, at the top).
+                </p>
+                <p>
+                    You are signed in as <b>{data?.role || "a member"}</b>
+                    {org ? (
+                        <>
+                            {" "}
+                            in <b>{org.name}</b>
+                        </>
+                    ) : null}
+                    . Some steps below are only for the Super Owner or house owners; you only see the buttons you
+                    can use.
+                </p>
+                <nav className="guide-toc" aria-label="Steps">
+                    {STEPS.map(([id, title], i) => (
+                        <button key={id} className="ghost" onClick={() => go(id)}>
+                            <span>{i + 1}</span>
+                            {title}
+                        </button>
+                    ))}
+                </nav>
+            </section>
+
+            <section className="card" id="setup">
+                <h2>
+                    <span className="step">1</span>Set up your family
+                </h2>
+                <p className="who">Super Owner</p>
+                <ol>
+                    <li>
+                        When you create an account you get a family group called "My family" and become its{" "}
+                        <b>Super Owner</b>. Select it, open <Ui>Settings</Ui>, and under <Ui>Name</Ui> choose{" "}
+                        <Ui>Rename</Ui> to give it your family's name.
+                    </li>
+                    <li>
+                        Under <Ui>Houses</Ui>, choose <Ui>Add a house under this</Ui> for each home: Main house, Farm
+                        house, a flat in the city. Select a house and do the same to put a house inside it.
+                    </li>
+                    <li>
+                        Under <Ui>Categories</Ui>, add any spending or income types you need beyond the defaults, like
+                        "Temple" or "Rent received".
+                    </li>
+                </ol>
+            </section>
+
+            <section className="card" id="accounts">
+                <h2>
+                    <span className="step">2</span>Add bank accounts
+                </h2>
+                <p className="who">Super Owner, house owners, members</p>
+                <ol>
+                    <li>
+                        Select a house, open <Ui>Settings</Ui>, and under <Ui>Bank accounts</Ui> choose{" "}
+                        <Ui>Add an account</Ui>.
+                    </li>
+                    <li>
+                        Pick whose it is: yours, <b>joint</b> (the house's), or, for the Super Owner, another person's.
+                    </li>
+                    <li>Pick who sees it:</li>
+                </ol>
+                <table className="guide-table">
+                    <tbody>
+                        <tr>
+                            <th>Private</th>
+                            <td>Only the holder sees it, and it is left out of everyone else's totals.</td>
+                        </tr>
+                        <tr>
+                            <th>Summary</th>
+                            <td>Counts in the house totals, but its entries are not listed.</td>
+                        </tr>
+                        <tr>
+                            <th>Shared</th>
+                            <td>Its entries are listed for everyone who can see the house.</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p>A joint account cannot be private. Change these later from the account's ⋯ menu.</p>
+            </section>
+
+            <section className="card" id="people">
+                <h2>
+                    <span className="step">3</span>Bring in family members
+                </h2>
+                <p className="who">Super Owner, house owners</p>
+                <p>A person needs their own ManeLekka account before you can add them.</p>
+                <ol>
+                    <li>
+                        <b>They create an account.</b> Give them the invite code, or ask them to use{" "}
+                        <Ui>Request an invite</Ui> on the ManeLekka home page. Once approved, they get a personal code
+                        by email. They then choose <Ui>Sign in</Ui>, then <Ui>Create an account</Ui>.
+                    </li>
+                    <li>
+                        <b>You add them.</b> Select the house they belong to (or the family, for everything), open{" "}
+                        <Ui>Settings</Ui>, and under <Ui>People</Ui> choose <Ui>Add a person</Ui>. Enter the email
+                        they signed up with and pick a role.
+                    </li>
+                    <li>
+                        <b>They sign in again</b> (or refresh) and see your family's name with a lock above the houses
+                        you gave them. Their own empty "My family" disappears.
+                    </li>
+                </ol>
+                <table className="guide-table">
+                    <thead>
+                        <tr>
+                            <th>Role</th>
+                            <th>What they can do</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>Super Owner</th>
+                            <td>Everything: houses, people, categories, all income and expenses.</td>
+                        </tr>
+                        <tr>
+                            <th>House owner</th>
+                            <td>
+                                Runs their houses: adds people, adds income and expenses, sees the house's expenses and
+                                their own income. Only the Super Owner can make someone a house owner.
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>Member</th>
+                            <td>Adds expenses and sees the house's expenses.</td>
+                        </tr>
+                        <tr>
+                            <th>Viewer</th>
+                            <td>Sees the house's expenses. Cannot add anything.</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p>
+                    To take someone out, use the ⋯ next to their name under <Ui>People</Ui>.
+                </p>
+            </section>
+
+            <section className="card" id="money">
+                <h2>
+                    <span className="step">4</span>Record income and expenses
+                </h2>
+                <p className="who">Everyone except viewers</p>
+                <ol>
+                    <li>
+                        On <Ui>Overview</Ui>, type into <Ui>Quick add</Ui> the way you would say it: "Spent 300 on
+                        groceries", "2k petrol yesterday", "450 dinner 5 dec". Choose <Ui>Read it</Ui>, check the
+                        amount, account, date and category it filled in, then save.
+                    </li>
+                    <li>
+                        Or use <Ui>Add expense</Ui> and <Ui>Add income</Ui> to fill in the form yourself. Income can
+                        only be added by the Super Owner and house owners.
+                    </li>
+                    <li>
+                        In the form, pick <Ui>Own transfer</Ui> for money moved between your own accounts, and{" "}
+                        <Ui>Between houses</Ui> for money one house sends another. Neither counts as spending.
+                    </li>
+                    <li>To delete an entry, use the ✕ at the end of its row.</li>
+                </ol>
+            </section>
+
+            <section className="card" id="reports">
+                <h2>
+                    <span className="step">5</span>Read the reports
+                </h2>
+                <ol>
+                    <li>
+                        <Ui>Overview</Ui> shows the month's revenue, expenses and net, a six-month trend, where the
+                        money went, and each person's contribution. Change the month at the top.
+                    </li>
+                    <li>
+                        <Ui>Report</Ui> is a statement for the month and the calendar quarter, category by category.
+                        Use your browser's Print to save it as a PDF.
+                    </li>
+                    <li>Select the family to see everything together, or a house to see just that house.</li>
+                </ol>
+            </section>
+
+            <section className="card" id="share">
+                <h2>
+                    <span className="step">6</span>Share with another family
+                </h2>
+                <p className="who">Super Owner, house owners</p>
+                <p>
+                    You can show another ManeLekka family the totals of your family or of one house, without any
+                    entries, for example for a business you run together. Each organisation has an <b>ID</b>.
+                </p>
+                <ol>
+                    <li>
+                        The family that wants to <b>see</b> the totals sends you their ID. They find it in{" "}
+                        <Ui>Settings</Ui> under <Ui>Associates</Ui>, or on this page.
+                    </li>
+                    <li>
+                        You select what you want to share (the family or a house), open <Ui>Settings</Ui>, and under{" "}
+                        <Ui>Associates</Ui> choose <Ui>Share totals with a family</Ui>. Paste their ID and choose
+                        whether to share revenue, costs and net.
+                    </li>
+                    <li>
+                        They now see your totals at the bottom of their <Ui>Overview</Ui>. Stop at any time from the ⋯
+                        next to their name.
+                    </li>
+                </ol>
+                {sel && org && !org.locked && <CopyId id={sel} name={org.name} />}
+            </section>
+
+            <section className="card" id="access">
+                <h2>
+                    <span className="step">7</span>Let a house owner view another house
+                </h2>
+                <p className="who">Super Owner</p>
+                <p>
+                    Select the house, open <Ui>Settings</Ui>, and under <Ui>Other house owners who can view</Ui> choose{" "}
+                    <Ui>Give a house owner access</Ui>. Choose whether they see only expenses, or expenses and income.
+                    They can look but not change anything.
+                </p>
+            </section>
+
+            <section className="card" id="passwords">
+                <h2>
+                    <span className="step">8</span>Passwords
+                </h2>
+                <ol>
+                    <li>
+                        Change yours in <Ui>Settings</Ui> under <Ui>Your password</Ui>.
+                    </li>
+                    <li>
+                        Forgot it? On the sign-in page choose <Ui>Forgot password?</Ui> to get a code by email.
+                    </li>
+                    <li>
+                        The Super Owner can also make a one-time reset code for a family member: the ⋯ next to their
+                        name under <Ui>People</Ui>, then <Ui>Reset password</Ui>. Give them the code in person or by
+                        phone.
+                    </li>
+                </ol>
+            </section>
+
+            <section className="card" id="phone">
+                <h2>
+                    <span className="step">9</span>Use it on your phone
+                </h2>
+                <p>
+                    Open ManeLekka in your phone's browser, then choose <Ui>Install app</Ui> from the ☰ menu. On an
+                    iPhone, in Safari tap Share, then "Add to Home Screen". It then opens like any other app.
+                </p>
+                <p>
+                    <button onClick={() => setView("Overview")}>Go to Overview</button>
+                </p>
+            </section>
+        </div>
+    );
+}

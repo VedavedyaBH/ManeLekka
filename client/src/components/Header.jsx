@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { logout } from "../api.js";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../pwa.js";
 
-/** Top bar: the ManeLekka brand with the family group's name, the three tabs, and a ☰ menu holding the user's name, role and Sign out. */
+/** Top bar: the ManeLekka brand with the family group's name, the tabs, and a ☰ menu with the user's name, role, Getting started, Install app and Sign out. */
 export default function Header({ title, views, view, setView, me, role }) {
     const [menu, setMenu] = useState(false);
     const [, refresh] = useState(0);
@@ -40,6 +40,16 @@ export default function Header({ title, views, view, setView, me, role }) {
                     <div className="menu">
                         <b>{me}</b>
                         {role && <span className="badge">{role}</span>}
+                        <button
+                            className="ghost"
+                            onClick={() => {
+                                setMenu(false);
+                                setView("Guide");
+                                scrollTo(0, 0);
+                            }}
+                        >
+                            Getting started
+                        </button>
                         {!installed() && canPrompt() && (
                             <button className="ghost" onClick={promptInstall}>
                                 Install app

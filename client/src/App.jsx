@@ -8,6 +8,7 @@ import Tree from './components/Tree.jsx';
 import AuthPage from './views/AuthPage.jsx';
 import Landing from './views/Landing.jsx';
 import Invitations from './views/Invitations.jsx';
+import Guide from './views/Guide.jsx';
 import Overview from './views/Overview.jsx';
 import ReportView from './views/ReportView.jsx';
 import Settings from './views/Settings.jsx';
@@ -39,6 +40,7 @@ export default function App() {
         {view === 'Report' && <ReportView ws={ws} />}
         {view === 'Settings' && data && <Settings ws={ws} />}
         {view === 'Invitations' && <Invitations ws={ws} />}
+        {view === 'Guide' && <Guide ws={ws} />}
       </div>
     </main>
   </>;
