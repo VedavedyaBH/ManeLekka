@@ -146,10 +146,57 @@ function useReveal(root) {
     }, []);
 }
 
+/**
+ * Phones only: the two text cards start stacked like a deck (the second covers the first, whose top edge peeks
+ * out) and slide apart once they are scrolled well into view. Scrolling back up stacks them again.
+ * Desktop, and anyone who asks for reduced motion, sees them side by side or one under the other as usual.
+ */
+function useDeck(grid) {
+    useEffect(() => {
+        const el = grid.current;
+        const phone = matchMedia("(max-width: 820px)");
+        const still = matchMedia("(prefers-reduced-motion: reduce)");
+        const PEEK = 14; // px of the first card left showing above the second
+        let frame = 0;
+        const measure = () => {
+            // read the spread-out distance between the two cards (no frame passes, so nothing animates)
+            const stacked = el.classList.contains("deck");
+            el.classList.remove("deck");
+            const [first, second] = el.children;
+            el.style.setProperty("--lift", `${second.offsetTop - first.offsetTop - PEEK}px`);
+            if (stacked) el.classList.add("deck");
+        };
+        const update = () => {
+            frame = 0;
+            if (!phone.matches || still.matches) return el.classList.remove("deck");
+            const top = el.getBoundingClientRect().top;
+            if (top < innerHeight * 0.4) el.classList.remove("deck"); // scrolled down: show both
+            else if (top > innerHeight * 0.75) el.classList.add("deck"); // back above: stack again
+        };
+        const onScroll = () => frame || (frame = requestAnimationFrame(update));
+        const onResize = () => (measure(), update());
+        measure();
+        update();
+        // card heights change once the web font arrives, so measure again whenever a card resizes
+        const sizes = new ResizeObserver(() => measure());
+        [...el.children].forEach((card) => sizes.observe(card));
+        addEventListener("scroll", onScroll, { passive: true });
+        addEventListener("resize", onResize);
+        return () => {
+            removeEventListener("scroll", onScroll);
+            removeEventListener("resize", onResize);
+            sizes.disconnect();
+            cancelAnimationFrame(frame);
+        };
+    }, []);
+}
+
 export default function Landing({ onSignIn }) {
     const [sent, setSent] = useState("");
     const root = useRef(null);
     useReveal(root);
+    const deck = useRef(null);
+    useDeck(deck);
     return (
         <div className="lp" ref={root}>
             <header className="lp-nav">
@@ -226,7 +273,7 @@ export default function Landing({ onSignIn }) {
             ))}
 
             <section className="lp-more">
-                <div className="lp-wrap lp-more-grid">
+                <div className="lp-wrap lp-more-grid deck" ref={deck}>
                     {MORE.map((b, i) => (
                         <article key={b.id} id={b.id} className={`lp-card lp-reveal lp-d${i}`}>
                             <h2>{b.title}</h2>

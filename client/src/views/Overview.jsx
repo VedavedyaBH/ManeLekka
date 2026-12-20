@@ -1,14 +1,16 @@
 // The main screen: headline tiles, charts, the add-entry form, the entries list and contributions.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Form from "../components/Form.jsx";
+import Modal from "../components/Modal.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
 import { money, rupees, share, same, day, change } from "../format.js";
 import { parseEntry } from "../quickAdd.js";
 
-/** Square tiles: revenue / expenses / net (depending on what this user may see) plus two charts. */
+/** Square tiles: revenue / expenses / net (depending on what this user may see) and where it went, then the six-month chart. */
 function Tiles({ data }) {
     const showIncomeBars = data.history.some((h) => h.revenue);
     return (
+        <>
         <div className="tiles">
             {(data.owner || data.canIncome) && (
                 <div className="card tile stat in">
@@ -31,16 +33,17 @@ function Tiles({ data }) {
                 </div>
             )}
             <section className="card tile">
-                <h2>
-                    Six months <Legend owner={showIncomeBars} />
-                </h2>
-                <Trend history={data.history} owner={showIncomeBars} />
-            </section>
-            <section className="card tile">
                 <h2>Where it went</h2>
                 <Spend rows={data.spend} />
             </section>
         </div>
+        <section className="card trend-card">
+            <h2>
+                Last six months <Legend owner={showIncomeBars} />
+            </h2>
+            <Trend history={data.history} owner={showIncomeBars} />
+        </section>
+        </>
     );
 }
 
@@ -55,6 +58,7 @@ function AddEntry({ ws, kind, close }) {
                 <Form
                     key={sel + kind}
                     action="Save"
+                    onCancel={close}
                     onSubmit={async (v) => {
                         await send("/txns", { ...v, direction: kind });
                         close();
@@ -68,6 +72,7 @@ function AddEntry({ ws, kind, close }) {
                         ["date", "Date", null, "date"],
                         ["amount", "Amount", null, "number"],
                         ["category", "Category", same(data.categories[kind])],
+                        ["note", "Description (optional)"],
                         [
                             "kind",
                             "Type",
@@ -88,82 +93,10 @@ function AddEntry({ ws, kind, close }) {
                     ]}
                 />
             ) : (
-                <p>Add an account in Settings first.</p>
-            )}
-            <button className="ghost" onClick={close}>
-                Cancel
-            </button>
-        </section>
-    );
-}
-
-/**
- * Quick add: type "Spent 300 on groceries", check the filled-in card, save. Rule based (see quickAdd.js);
- * nothing is saved until the user clicks Save, and the server checks it like any other entry.
- */
-function QuickAdd({ ws }) {
-    const { data, send } = ws;
-    const [draft, setDraft] = useState(null);
-    const [note, setNote] = useState({ text: "", error: false });
-    const usable = data.accounts.filter((a) => a.usable);
-    if (!usable.length) return null;
-    const read = (e) => {
-        e.preventDefault();
-        const r = parseEntry(new FormData(e.target).get("text"), {
-            categories: data.categories,
-            accounts: usable,
-            canIncome: data.canIncome,
-            lastAccountId: localStorage.lastAccount,
-        });
-        setDraft(r.error ? null : r);
-        setNote(r.error ? { text: r.error, error: true } : { text: "", error: false });
-    };
-    const flip = () => {
-        const direction = draft.direction === "in" ? "out" : "in";
-        const names = data.categories[direction];
-        setDraft({ ...draft, direction, category: names.includes("Other") ? "Other" : names[0], categoryGuessed: true });
-    };
-    return (
-        <section className="card">
-            <h2>Quick add</h2>
-            <form onSubmit={read}>
-                <input
-                    name="text"
-                    maxLength={200}
-                    aria-label="Describe the entry"
-                    placeholder='e.g. "Spent 300 on groceries" or "450 dinner yesterday"'
-                />
-                <button>Read it</button>
-            </form>
-            {note.text && <p className={note.error ? "error" : "ok"}>{note.text}</p>}
-            {draft && (
                 <>
-                    <p>
-                        Check it and save{draft.categoryGuessed ? ". Couldn't tell the category, so pick one" : ""}:
-                    </p>
-                    <Form
-                        key={JSON.stringify(draft)}
-                        action={`Save ${draft.direction === "in" ? "income" : "expense"}`}
-                        onSubmit={async (v) => {
-                            await send("/txns", { ...v, direction: draft.direction, kind: "normal" });
-                            localStorage.lastAccount = v.accountId;
-                            setDraft(null);
-                            setNote({ text: "Saved.", error: false });
-                        }}
-                        fields={[
-                            ["accountId", "Account", usable.map((a) => [a.id, `${a.name} (${a.owner})`]), null, draft.accountId],
-                            ["date", "Date", null, "date", draft.date],
-                            ["amount", "Amount", null, "number", draft.amount],
-                            ["category", "Category", same(data.categories[draft.direction]), null, draft.category],
-                        ]}
-                    />
-                    {data.canIncome && (
-                        <button className="ghost" onClick={flip}>
-                            Make it {draft.direction === "in" ? "an expense" : "income"}
-                        </button>
-                    )}{" "}
-                    <button className="ghost" onClick={() => setDraft(null)}>
-                        Cancel
+                    <p>Add an account in Settings first.</p>
+                    <button className="ghost" onClick={close}>
+                        Close
                     </button>
                 </>
             )}
@@ -171,59 +104,303 @@ function QuickAdd({ ws }) {
     );
 }
 
-/** This month's entries. The ✕ shows only where the server says the user may delete. */
+const accountLabel = (a) => `${a.name} (${a.owner})`;
+
+/** The editable confirm card inside the assistant's reply. Nothing is saved until Save is pressed. */
+function DraftCard({ draft, data, usable, onSave, onCancel }) {
+    const [v, setV] = useState(draft);
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const set = (key) => (e) => setV({ ...v, [key]: e.target.value });
+    const names = data.categories[v.direction];
+    const flip = () => {
+        const direction = v.direction === "in" ? "out" : "in";
+        const list = data.categories[direction];
+        setV({ ...v, direction, category: list.includes(v.category) ? v.category : list.includes("Other") ? "Other" : list[0] });
+    };
+    const save = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            await onSave(v);
+        } catch (x) {
+            setError(x.message);
+            setBusy(false);
+        }
+    };
+    return (
+        <form className="draft" onSubmit={save}>
+            <label>
+                Amount
+                <input type="number" step="0.01" min="0.01" value={v.amount} onChange={set("amount")} required />
+            </label>
+            <label>
+                Category
+                <select value={v.category} onChange={set("category")}>
+                    {names.map((c) => (
+                        <option key={c}>{c}</option>
+                    ))}
+                </select>
+            </label>
+            <label>
+                Account
+                <select value={v.accountId} onChange={set("accountId")}>
+                    {usable.map((a) => (
+                        <option key={a.id} value={a.id}>
+                            {accountLabel(a)}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <label>
+                Date
+                <input type="date" value={v.date} onChange={set("date")} required />
+            </label>
+            <label className="wide">
+                Description
+                <input value={v.note} onChange={set("note")} maxLength={200} placeholder="Optional, e.g. vegetables from the market" />
+            </label>
+            <div className="wide draft-actions">
+                <button disabled={busy}>Save {v.direction === "in" ? "income" : "expense"}</button>
+                <button type="button" className="ghost" onClick={onCancel}>
+                    Not now
+                </button>
+                {data.canIncome && (
+                    <button type="button" className="ghost switch" onClick={flip}>
+                        Make it {v.direction === "in" ? "an expense" : "income"}
+                    </button>
+                )}
+            </div>
+            {error && <p className="error wide">{error}</p>}
+        </form>
+    );
+}
+
+/**
+ * Quick add as a chat: type "Spent 300 on groceries", the assistant replies with a filled-in card
+ * to check and save. Rule based (see quickAdd.js), no AI; the server checks it like any other entry.
+ */
+function QuickAdd({ ws }) {
+    const { data, send } = ws;
+    const usable = data.accounts.filter((a) => a.usable);
+    const [text, setText] = useState("");
+    const [msgs, setMsgs] = useState(() => [
+        {
+            id: 0,
+            from: "bot",
+            text: data.canIncome
+                ? 'Tell me what you spent or received, like "Spent 300 on groceries" or "Salary 50000 credited".'
+                : 'Tell me what you spent, like "Spent 300 on groceries" or "2k petrol yesterday".',
+        },
+    ]);
+    const list = useRef(null);
+    useEffect(() => {
+        list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
+    }, [msgs]);
+    if (!usable.length) return null;
+
+    // A new message closes any card that is still open, so only the latest one can be saved.
+    const add = (...more) =>
+        setMsgs((old) => [...old.map((m) => (m.draft && !m.result ? { ...m, result: "Not saved." } : m)), ...more]);
+    // Closes a card and puts the assistant's answer right after it, even if more was typed meanwhile.
+    const finish = (id, result, reply) =>
+        setMsgs((old) =>
+            old.flatMap((m) => (m.id === id ? [{ ...m, result }, ...(reply ? [reply] : [])] : [m])),
+        );
+
+    const ask = (e) => {
+        e.preventDefault();
+        const said = text.trim();
+        if (!said) return;
+        setText("");
+        const r = parseEntry(said, {
+            categories: data.categories,
+            accounts: usable,
+            canIncome: data.canIncome,
+            lastAccountId: localStorage.lastAccount,
+        });
+        const id = Date.now();
+        add(
+            { id: id - 1, from: "me", text: said },
+            r.error
+                ? { id, from: "bot", text: r.error }
+                : {
+                      id,
+                      from: "bot",
+                      text: r.categoryGuessed
+                          ? "Here's what I got. I couldn't tell the category, so please pick one:"
+                          : "Here's what I got. Check it and save:",
+                      draft: r,
+                  },
+        );
+    };
+    const save = (id) => async (v) => {
+        await send("/txns", {
+            accountId: v.accountId,
+            date: v.date,
+            amount: v.amount,
+            category: v.category,
+            note: v.note,
+            direction: v.direction,
+            kind: "normal",
+        });
+        localStorage.lastAccount = v.accountId;
+        const what = `${rupees(Number(v.amount))} ${v.direction === "in" ? "income" : "expense"} for ${v.category}`;
+        finish(id, `Saved: ${what}${v.note ? `, "${v.note}"` : ""}.`, {
+            id: Date.now(),
+            from: "bot",
+            text: "Saved. Anything else?",
+        });
+    };
+    const examples = data.canIncome
+        ? ["Spent 300 on groceries", "2k petrol yesterday", "Salary 50000 credited"]
+        : ["Spent 300 on groceries", "2k petrol yesterday", "450 dinner with friends"];
+
+    return (
+        <section className="card chat">
+            <h2>Quick add</h2>
+            <div className="chat-log" ref={list} aria-live="polite">
+                {msgs.map((m) => (
+                    <div key={m.id} className={"bubble " + m.from}>
+                        {m.text && <p>{m.text}</p>}
+                        {m.draft &&
+                            (m.result ? (
+                                <p className="result">{m.result}</p>
+                            ) : (
+                                <DraftCard
+                                    draft={m.draft}
+                                    data={data}
+                                    usable={usable}
+                                    onSave={save(m.id)}
+                                    onCancel={() => finish(m.id, "Not saved.", { id: Date.now(), from: "bot", text: "No problem." })}
+                                />
+                            ))}
+                    </div>
+                ))}
+            </div>
+            {msgs.length === 1 && (
+                <div className="chips">
+                    {examples.map((x) => (
+                        <button key={x} className="ghost" onClick={() => setText(x)}>
+                            {x}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <form className="chat-input" onSubmit={ask}>
+                <input
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    maxLength={200}
+                    aria-label="Message"
+                    placeholder="Type an expense or income..."
+                />
+                <button aria-label="Send" disabled={!text.trim()}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                </button>
+            </form>
+        </section>
+    );
+}
+
+const KIND = { normal: null, transfer: "Own transfer", interhouse: "Between houses" };
+const longDay = (d) =>
+    new Date(d + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+/** Everything about one entry, in a window. Delete shows only where the server says the user may. */
+function EntryDetails({ t, ws, close }) {
+    const isIn = t.direction === "in";
+    const rows = [
+        ["Date", longDay(t.date)],
+        ["Category", t.category || "Other"],
+        ["Description", t.note || <span className="dim">No description</span>],
+        ["Account", `${t.account} (${t.holder})`],
+        ["House", t.house],
+        t.kind === "interhouse" && ["Other house", t.otherHouse || <span className="dim">Removed</span>],
+    ].filter(Boolean);
+    return (
+        <Modal
+            title={isIn ? "Income" : "Expense"}
+            onClose={close}
+            footer={
+                <>
+                    {t.canDelete && (
+                        <button
+                            className="ghost danger-text"
+                            onClick={() =>
+                                ws.confirmDo("Delete this entry?", async () => {
+                                    await ws.send(`/txns/${t.id}`, null, "DELETE");
+                                    close();
+                                })
+                            }
+                        >
+                            Delete
+                        </button>
+                    )}
+                    <button onClick={close}>Close</button>
+                </>
+            }
+        >
+            <p className={"entry-amount " + t.direction}>
+                {isIn ? "+" : "-"} {money(t.amount)}
+            </p>
+            {KIND[t.kind] && <span className="badge">{KIND[t.kind]}</span>}
+            <dl className="entry-facts">
+                {rows.map(([k, v]) => (
+                    <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
+                    </div>
+                ))}
+            </dl>
+        </Modal>
+    );
+}
+
+/** This month's entries. Tap (or press Enter on) a row to see all its details. */
 function Entries({ ws }) {
-    const { data, send, confirmDo } = ws;
+    const { data } = ws;
+    const [open, setOpen] = useState(null);
     return (
         <section className="card">
             <h2>Income and expenses</h2>
             {data.entries.length ? (
                 <div className="scroll">
-                    <table>
+                    <table className="entries">
                         <thead>
                             <tr>
                                 <th>Date</th>
-                                <th>Category</th>
+                                <th className="left">Category and description</th>
                                 <th>Account</th>
                                 <th>Income</th>
                                 <th>Expense</th>
-                                <th></th>
+                                <th aria-label="Details"></th>
                             </tr>
                         </thead>
                         <tbody>
                             {data.entries.map((t) => (
-                                <tr key={t.id}>
+                                <tr
+                                    key={t.id}
+                                    tabIndex={0}
+                                    aria-label={`${t.direction === "in" ? "Income" : "Expense"} ${money(t.amount)}, ${t.category}, ${day(t.date)}. Show details`}
+                                    onClick={() => setOpen(t)}
+                                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen(t))}
+                                >
                                     <td>{day(t.date)}</td>
-                                    <td>{t.category}</td>
+                                    <td className="left">
+                                        {t.category}
+                                        {t.note && <small className="note-line">{t.note}</small>}
+                                    </td>
                                     <td>{t.account}</td>
-                                    <td>
-                                        {t.direction === "in" &&
-                                            money(t.amount)}
-                                    </td>
-                                    <td>
-                                        {t.direction === "out" &&
-                                            money(t.amount)}
-                                    </td>
-                                    <td>
-                                        {t.canDelete && (
-                                            <button
-                                                className="x"
-                                                aria-label="Delete entry"
-                                                onClick={() =>
-                                                    confirmDo(
-                                                        "Delete this entry?",
-                                                        () =>
-                                                            send(
-                                                                `/txns/${t.id}`,
-                                                                null,
-                                                                "DELETE",
-                                                            ),
-                                                    )
-                                                }
-                                            >
-                                                ✕
-                                            </button>
-                                        )}
+                                    <td>{t.direction === "in" && money(t.amount)}</td>
+                                    <td>{t.direction === "out" && money(t.amount)}</td>
+                                    <td className="chev" aria-hidden="true">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M9 6l6 6-6 6" />
+                                        </svg>
                                     </td>
                                 </tr>
                             ))}
@@ -233,6 +410,7 @@ function Entries({ ws }) {
             ) : (
                 <p>No entries to show for this month.</p>
             )}
+            {open && <EntryDetails t={open} ws={ws} close={() => setOpen(null)} />}
         </section>
     );
 }
@@ -328,22 +506,28 @@ export default function Overview({ ws }) {
             )}
             <GuideHint ws={ws} />
             {data.canAdd && <QuickAdd ws={ws} />}
-            <Tiles data={data} />
             {data.canAdd && (
-                <p className="actions">
+                <div className="add-row">
                     {data.canIncome && (
-                        <button onClick={() => setAdding("in")}>
+                        <button className="add in" onClick={() => setAdding("in")}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
                             Add income
                         </button>
-                    )}{" "}
-                    <button onClick={() => setAdding("out")}>
+                    )}
+                    <button className="add out" onClick={() => setAdding("out")}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                            <path d="M5 12h14" />
+                        </svg>
                         Add expense
                     </button>
-                </p>
+                </div>
             )}
             {adding && (
                 <AddEntry ws={ws} kind={adding} close={() => setAdding("")} />
             )}
+            <Tiles data={data} />
             <Entries ws={ws} />
             <Contributions data={data} />
             {shared.map((s) => (

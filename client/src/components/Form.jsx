@@ -1,12 +1,5 @@
 import { useState } from "react";
 
-/**
- * A row of inputs with one submit button.
- * fields: [name, placeholder, options?, inputType?, defaultValue?]. With `options` the field is a dropdown of [value, label] pairs.
- * onSubmit gets the values as an object; throwing shows the message next to the button.
- * toggle: optional label. The inputs then stay hidden behind a button with that label, open with a
- * Cancel button, and close again after a successful submit.
- */
 /** A password box with an eye button that shows or hides what was typed. */
 function PasswordField({ name, label, value, autoFocus }) {
     const [shown, setShown] = useState(false);
@@ -39,7 +32,16 @@ function PasswordField({ name, label, value, autoFocus }) {
     );
 }
 
-export default function Form({ fields, action, onSubmit, toggle }) {
+/**
+ * A row of inputs with one submit button.
+ * fields: [name, placeholder, options?, inputType?, defaultValue?]. With `options` the field is a dropdown of [value, label] pairs.
+ * onSubmit gets the values as an object; throwing shows the message next to the button.
+ * toggle: optional label. The inputs then stay hidden behind a button with that label, open with a
+ * Cancel button, and close again after a successful submit.
+ * onCancel: optional; shows a Cancel button (without `toggle`) that calls it.
+ * Save and Cancel always sit side by side.
+ */
+export default function Form({ fields, action, onSubmit, toggle, onCancel }) {
     const [error, setError] = useState("");
     const [open, setOpen] = useState(!toggle);
     if (!open)
@@ -93,19 +95,22 @@ export default function Form({ fields, action, onSubmit, toggle }) {
                     />
                 ),
             )}
-            <button>{action}</button>
-            {toggle && (
-                <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => {
-                        setError("");
-                        setOpen(false);
-                    }}
-                >
-                    Cancel
-                </button>
-            )}
+            <div className="form-actions">
+                <button>{action}</button>
+                {(toggle || onCancel) && (
+                    <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => {
+                            setError("");
+                            if (onCancel) onCancel();
+                            else setOpen(false);
+                        }}
+                    >
+                        Cancel
+                    </button>
+                )}
+            </div>
             <span className="error">{error}</span>
         </form>
     );

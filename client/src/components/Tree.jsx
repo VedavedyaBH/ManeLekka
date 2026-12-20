@@ -1,14 +1,23 @@
 /**
  * The organisation tree. Orgs marked `locked` (a family above the user's houses) show as a plain label:
  * only their name is known here. Orgs whose parent isn't in the list are shown at the top level.
+ * The vertical line beside each level shows a tip on hover: which house the indented ones sit under.
  */
 export default function Tree({ orgs, parent, sel, pick }) {
     const visible = new Set(orgs.map((o) => o.id));
     const children = orgs.filter((o) =>
         parent ? o.parentId === parent : !visible.has(o.parentId),
     );
+    if (!children.length) return null;
+    const owner = parent && orgs.find((o) => o.id === parent);
+    const tip = owner
+        ? `${children.length === 1 ? "This house sits" : "These houses sit"} under ${owner.name}`
+        : "Your family and the houses inside it";
     return (
         <ul>
+            <span className="tree-line" data-tip={tip} aria-hidden="true">
+                <i />
+            </span>
             {children.map((o) => (
                 <li key={o.id}>
                     {o.locked ? (

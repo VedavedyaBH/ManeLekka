@@ -7,10 +7,14 @@ import { usableAccount } from "./accountService.js";
 import { categoriesFor } from "./categoryService.js";
 
 const KINDS = ["normal", "transfer", "interhouse"];
+const NOTE_MAX = 200;
 
 export async function createEntry(uid, body) {
     const { accountId, direction, amount, date, kind, counterOrgId, category } =
         body;
+    // Optional description: one line, trimmed, at most NOTE_MAX characters.
+    const note = String(body.note ?? "").replace(/\s+/g, " ").trim();
+    if (note.length > NOTE_MAX) fail(400, `Keep the description under ${NOTE_MAX} characters`);
     const account = await usableAccount(uid, accountId);
     const { orgs, roles } = account;
     if (direction === "in" && !hasRole(roles, account.orgId, ADMIN))
@@ -46,6 +50,7 @@ export async function createEntry(uid, body) {
             kind,
             counterOrgId: counter, // only kept for between-houses entries
             category,
+            note: note || null,
         },
     });
     return { ok: true };
