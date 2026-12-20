@@ -134,70 +134,6 @@ function Showcase({ name, title }) {
  * In-page links scroll smoothly and replay the target section's animation.
  * Nothing moves for people who ask their device for reduced motion (see styles.css).
  */
-/** A faint double helix drawn behind the feature sections. It runs diagonally, so on wide screens it weaves through
- *  the gap between heading and points in each (those swap sides). Sized to its box with a ResizeObserver. */
-function Helix() {
-    const box = useRef(null);
-    const [size, setSize] = useState(null);
-    useEffect(() => {
-        const el = box.current;
-        const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
-        ro.observe(el);
-        return () => ro.disconnect();
-    }, []);
-    let shapes = null;
-    if (size && size.h > 0) {
-        const { w, h } = size;
-        const narrow = w < 820;
-        const [x0, x1] = narrow ? [w / 2, w / 2] : [w * 0.44, w * 0.56]; // centre line, top to bottom
-        const amp = narrow ? Math.min(70, w * 0.2) : 56;
-        const period = narrow ? 260 : 300;
-        const at = (y, side) => {
-            const t = y / h;
-            return x0 + (x1 - x0) * t + side * amp * Math.sin((2 * Math.PI * y) / period);
-        };
-        const strand = (side) => {
-            let d = "";
-            for (let y = 0; y <= h; y += 6) d += (y ? "L" : "M") + at(y, side).toFixed(1) + " " + y;
-            return d;
-        };
-        const rungs = [];
-        for (let y = 14; y < h; y += 24) {
-            const depth = Math.abs(Math.cos((2 * Math.PI * y) / period)); // 1 where the strands are far apart
-            rungs.push(<line key={y} x1={at(y, 1)} y1={y} x2={at(y, -1)} y2={y} strokeOpacity={0.25 + 0.75 * depth} />);
-        }
-        shapes = (
-            <>
-                <defs>
-                    <linearGradient id="lp-helix-fade" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stopColor="#fff" stopOpacity="0" />
-                        <stop offset=".12" stopColor="#fff" stopOpacity="1" />
-                        <stop offset=".88" stopColor="#fff" stopOpacity="1" />
-                        <stop offset="1" stopColor="#fff" stopOpacity="0" />
-                    </linearGradient>
-                    <mask id="lp-helix-mask">
-                        <rect width={w} height={h} fill="url(#lp-helix-fade)" />
-                    </mask>
-                </defs>
-                <g mask="url(#lp-helix-mask)">
-                    <g className="lp-helix-rungs">{rungs}</g>
-                    <path className="lp-helix-a" d={strand(1)} />
-                    <path className="lp-helix-b" d={strand(-1)} />
-                </g>
-            </>
-        );
-    }
-    return (
-        <div className="lp-helix" ref={box} aria-hidden="true">
-            {size && (
-                <svg width={size.w} height={size.h}>
-                    {shapes}
-                </svg>
-            )}
-        </div>
-    );
-}
-
 function useReveal(root) {
     useEffect(() => {
         const items = [...root.current.querySelectorAll(".lp-reveal")];
@@ -365,18 +301,18 @@ export default function Landing({ onSignIn }) {
                 </section>
             ))}
 
-            <div className="lp-features">
-            <Helix />
             {WIDE.map((c, i) => (
                 <section key={c.id} id={c.id} className={i % 2 ? "lp-feature lp-flip" : "lp-feature"}>
                     <div className="lp-wrap lp-feature-in lp-reveal">
                         <div>
+                            <p className="lp-eyebrow">{c.pill}</p>
                             <h2>{c.title}</h2>
                             <p className="lp-sub">{c.text}</p>
                         </div>
                         <ul className="lp-feature-points">
-                            {c.points.map(([h, t]) => (
+                            {c.points.map(([h, t], n) => (
                                 <li key={h}>
+                                    <i aria-hidden="true">{String(n + 1).padStart(2, "0")}</i>
                                     <b>{h}</b>
                                     <span>{t}</span>
                                 </li>
@@ -385,7 +321,6 @@ export default function Landing({ onSignIn }) {
                     </div>
                 </section>
             ))}
-            </div>
 
             <section className="lp-more">
                 <div className="lp-wrap lp-more-grid deck" ref={deck}>
