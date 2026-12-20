@@ -247,8 +247,9 @@ export default function Guide({ ws }) {
                         that investment or pays off that loan.
                     </li>
                     <li>
-                        <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when an expense's
-                        description contains "paytm", file it under Investments. The Super Owner adds them; they apply to the
+                        <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when money goes
+                        out, the description contains "paytm" and the amount is 5,000, file it under Investments. A rule can
+                        look at the description, the amount, or both. The Super Owner adds and edits them; they apply to the
                         next import.
                     </li>
                     <li>Select the family to see everything together, or a house to see just that house.</li>

@@ -201,10 +201,13 @@ model Rule {
   id        String    @id @default(uuid()) @db.Uuid
   orgId     String    @db.Uuid
   org       Org       @relation(fields: [orgId], references: [id])
-  field     String    // "text" (description) or "amount"
+  field     String    // "text" (description), "amount", or "both" (description and amount)
   op        String    // text: contains | starts | is;  amount: is | between
   value     String
   value2    String?   // upper end for "between"
+  amountOp  String?   // field "both" only: the amount test (is | between), with amount and amount2
+  amount    String?
+  amount2   String?
   direction Direction // the rule is for expenses (out) or income (in)
   category  String
   kind      Kind      @default(normal) // normal or transfer
