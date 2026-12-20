@@ -12,6 +12,7 @@
 - **Sharing:** let a house owner view another house, or share totals with another family.
 - **Passwords:** change your password, reset it with an emailed code, or with a one-time code from the Super Owner.
 - **Works on phones:** install it from the browser like an app.
+- **Home page and invitations:** visitors see what the app does and can request an invite. App admins approve requests, which sends a personal one-time invite code.
 
 ## Roles
 | Role | Sees | Can add |
@@ -32,7 +33,8 @@ You need Node 20.19 or newer and a PostgreSQL database (a free [Neon](https://ne
    - `DATABASE_URL`, and `DIRECT_URL` for migrations (with Neon: the pooled and the direct connection strings)
    - `JWT_SECRET`: any long random string
    - `INVITE_CODE`: the code people need to register
-   - optional `GMAIL_USER` and `GMAIL_APP_PASSWORD`, to send "Forgot password" emails
+   - optional `GMAIL_USER` and `GMAIL_APP_PASSWORD`, to send "Forgot password" and invite emails
+   - optional `ADMIN_EMAILS`: your email, to see and approve invite requests (Invitations tab)
 2. **Server:**
    ```sh
    cd server

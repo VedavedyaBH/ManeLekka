@@ -34,7 +34,7 @@ User-facing docs: `README.md` (roles table, house links), `server/README.md` (se
 | server | seed: `npx tsx --env-file=.env seed.js` (needs `SEED_PASSWORD`; users bsk1/bsk2/ragoad1/ragoad2 @example.com) |
 | client | `npm run dev`, `npm run build`                                                                                |
 
-Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_URL` (pooled), `DIRECT_URL` (migrations), `JWT_SECRET`, `INVITE_CODE`, `PORT` (optional). `config.js` throws if the first three are missing. There are no tests and no linter.
+Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_URL` (pooled), `DIRECT_URL` (migrations), `JWT_SECRET`, `INVITE_CODE`, `PORT` (optional), `GMAIL_USER`/`GMAIL_APP_PASSWORD` (optional), `ADMIN_EMAILS` (optional, comma-separated app admins), `APP_URL` (optional, link in emails; never taken from requests). `config.js` throws if the first three are missing. There are no tests and no linter.
 
 ## Data model (`server/prisma/schema.prisma`)
 
@@ -48,7 +48,8 @@ Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_
 - `User.passwordChangedAt`: tokens with `iat` before it are rejected by `requireAuth` (one DB lookup per request).
 - `ResetCode` (userId+purpose PK; purpose `email` | `owner`; `codeHash` = HMAC-SHA256 keyed with JWT_SECRET; `expiresAt`, `attempts`, `createdAt`): one live code per user per purpose.
 - `OrgLink` (orgId to viewerOrgId, with shareRevenue, shareCosts and shareNet flags): "associate" totals shared with another family.
-- Migrations: init, categories, username, grants, password_reset. `db/schema.sql` is an **old raw-SQL draft that nothing uses**; Prisma is the source of truth.
+- `InviteRequest` (email unique, name, message, `status` pending | approved | rejected | used, `codeHash` HMAC, `expiresAt`, createdAt, decidedAt): "Request an invite" from the landing page.
+- Migrations: init, categories, username, grants, password_reset, invite_requests. `db/schema.sql` is an **old raw-SQL draft that nothing uses**; Prisma is the source of truth.
 
 ## Server architecture
 
@@ -84,7 +85,9 @@ Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_
 - `linkService`: shareTotals (ADMIN; `viewerOrgId` must be an existing UUID and not the org itself), stopSharing (ADMIN, **one viewerOrgId at a time**; 404 if there is no such link), `sharedBy(orgId)` (lists links for Settings). `sharedWithMe` passes revenue and net on only to an owner on the viewing side.
 - `overviewService.getOverview`: **one payload** for the Overview and Settings screens. It returns flags (`owner`, `superOwner`, `role`, `canAdd`, `canIncome`, `canManage`, `canAddCategory`), totals, people, history, spend, categories, accounts (with usable, canShare, canDelete), entries (max 200, shared accounts or your own only), team, grants, candidates, members ([id, name] pairs) and `links` (associates this org shares with, for owners and admins only: viewerOrgId, name, revenue, costs, net).
 - `passwordService`: `changePassword` (current password needed), `requestEmailCode` (503 without Gmail; same reply for unknown emails; one email a minute; 502 if Gmail fails), `resetPassword` (accepts an email or owner code; normalises case, spaces and dashes; a wrong guess adds a try to all the user's codes, max 5), `createOwnerCode` (Super Owner of the family root only; not for self or an owner; **refused if the target has grants or memberships outside this family, except their own still-empty registration group**). Each success sets `passwordChangedAt`, deletes the codes and returns a new token. New passwords must be 10 to 72 characters (bcrypt's limit).
-- `src/mailer.js`: nodemailer with `service: "gmail"`, `GMAIL_USER` + `GMAIL_APP_PASSWORD` (spaces stripped); `mailReady()`.
+- `src/mailer.js`: nodemailer with `service: "gmail"`, `GMAIL_USER` + `GMAIL_APP_PASSWORD` (spaces stripped); `mailReady()`, `sendResetEmail`, `sendInviteRequestNotice` (to GMAIL_USER, plain text only), `sendInviteCode`.
+- `utils/codes.js`: shared one-time code helpers (`newCode` XXXX-XXXX, `newDigits`, `hmac` keyed with JWT_SECRET, `sameHash`, `cleanCode`), used by passwordService and inviteService.
+- `inviteService`: `requestInvite` (public, rate-limited; name letters only, email checked, hidden `website` honeypot, same reply whatever happens, max 200 pending; emails GMAIL_USER), app-admin only (`isAppAdmin` = email in ADMIN_EMAILS, not a family role): `listInvites`, `approveInvite` (new personal code, valid 14 days, emailed if Gmail works, returned once to the admin), `rejectInvite` (they can ask again). `checkInviteCode(email, code)` is used by register: the shared INVITE_CODE, or that email's approved unexpired code, which is then marked `used`.
 - `importService` and `server/parser.js`: placeholders that throw 501. `parser.js` is an unused duplicate.
 
 ### API (all under `/api`; everything except auth needs the token)
@@ -103,6 +106,8 @@ POST|DELETE /orgs/:id/categories {name,direction}
 POST /orgs/:id/links {viewerOrgId,revenue,costs,net}   DELETE /orgs/:id/links/:viewerOrgId   GET /shared?month=
 POST /orgs/:id/accounts {name,sharing,owner}   PATCH /accounts/:id {name,sharing}   DELETE /accounts/:id
 POST /txns {accountId,direction,amount,date,kind,counterOrgId,category}   DELETE /txns/:id
+POST /invites {name,email,message,website} -> {ok,message}   (public, rate-limited)
+GET /admin/invites   POST /admin/invites/:id/approve -> {code,expiresAt,emailed}   POST /admin/invites/:id/reject
 POST /import (501)
 ```
 
@@ -112,7 +117,8 @@ Successful changes return `{ok:true}`.
 
 - `api.js`: `api(path, body, method)` is the only fetch call. The token lives in `localStorage.token`. A non-OK reply throws `Error(data.error)`; a 401 outside `/auth` signs out and reloads.
 - `hooks/useWorkspace.js` (`ws`): orgs, sel, data (overview), report, shared, month, view (`Overview` | `Report` | `Settings`), error, `send(...)` (calls the API, then reloads everything) and `confirmDo(msg, fn)`. It reloads when sel, month or view change.
-- `App.jsx`: AuthPage, or Header plus Tree nav plus the current view. Overview is keyed by `sel`.
+- `App.jsx`: signed out shows `views/Landing.jsx` (or AuthPage after "Sign in", or with `#signin`); signed in shows Header plus Tree nav plus the current view. Overview is keyed by `sel`. Header tabs come from `VIEWS`, plus `Invitations` when overview `appAdmin` is true (`views/Invitations.jsx`).
+- `views/Landing.jsx`: light-themed page (`.lp-*` styles, separate from the dark app): hero, topic pills, two feature blocks with clips, two text cards, numbers band, invite request form. Clips in `client/public/media/<name>-desktop.mp4|jpg` and `<name>-phone.mp4|jpg` (quick-add, overview, roles), shown as a browser window with a phone overlapping; videos play only while on screen. `useReveal` fades sections in on scroll and smooth-scrolls in-page links (off with prefers-reduced-motion). The clips were recorded from the real app with demo data through headless Chrome screencast and ffmpeg (H.264, 30 fps); to re-record, rebuild the same way.
 - `components/Form.jsx`: generic form. `fields` = `[name, label, options?, type?, defaultValue?]`; optional `toggle` label hides the inputs behind a button (with Cancel; closes on success). **All Settings forms use `toggle`** (the user wants no input boxes visible until they choose to change something); options are `[value, label]` pairs. An error thrown by onSubmit shows inline, and the form resets on success.
 - `views/Overview.jsx` (add an entry, the entries list, tiles, charts), `views/ReportView.jsx` (printable month and quarter), `views/Settings.jsx` (shows cards by flag) and `views/settings/sections.jsx` (Profile, Rename, Categories, Accounts, People, Houses, Associates (lists `data.links`, each with its own Stop button), SharedViews, DeleteHouse).
 - `components/Charts.jsx` (Legend, Trend, Spend as hand-made SVG or CSS), `Header` (menu has "Install app"), `Tree` (`locked` orgs are labels with an SVG lock; orgs whose parent isn't listed show at the top), `AccountRow` (read-only row; Edit in its menu), `RowMenu` (the ⋯ menu for row actions: people, accounts, shares, grants).

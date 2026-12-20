@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { VIEWS } from "../hooks/useWorkspace.js";
 import { logout } from "../api.js";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../pwa.js";
 
 /** Top bar: the ManeLekka brand with the family group's name, the three tabs, and a ☰ menu holding the user's name, role and Sign out. */
-export default function Header({ title, view, setView, me, role }) {
+export default function Header({ title, views, view, setView, me, role }) {
     const [menu, setMenu] = useState(false);
     const [, refresh] = useState(0);
     useEffect(() => onInstallChange(() => refresh((n) => n + 1)), []);
@@ -17,7 +16,7 @@ export default function Header({ title, view, setView, me, role }) {
             </strong>
             {title && <span className="family">{title}</span>}
             <div className="tabs">
-                {VIEWS.map((v) => (
+                {views.map((v) => (
                     <button
                         key={v}
                         className={view === v ? "tab on" : "tab"}

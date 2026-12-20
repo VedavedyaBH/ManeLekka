@@ -7,6 +7,7 @@ import { below, rootOf, withAncestors } from "../utils/tree.js";
 import { need, hasRole, seesAll, SUPER, WRITE } from "./accessService.js";
 import { categoriesFor } from "./categoryService.js";
 import { sharedBy } from "./linkService.js";
+import { isAppAdmin } from "./inviteService.js";
 import {
     totals,
     contributions,
@@ -138,6 +139,7 @@ export async function getOverview(uid, id, month) {
         // what this user is
         owner: all,
         superOwner: isSuper,
+        appAdmin: await isAppAdmin(uid), // sees the Invitations screen
         role: isSuper
             ? "Super Owner"
             : has(id, ["admin"])

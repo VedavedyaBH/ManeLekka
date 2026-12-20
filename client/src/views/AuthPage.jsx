@@ -6,7 +6,7 @@ import { api, saveToken } from "../api.js";
  * Sign in or register (registering needs the invite code and creates the user's own family group),
  * or reset a forgotten password with an emailed code or a one-time code from the Super Owner.
  */
-export default function AuthPage({ onDone }) {
+export default function AuthPage({ onDone, onBack }) {
     const [forgot, setForgot] = useState(false);
     const [sent, setSent] = useState("");
     const enter = (path) => async (values) => {
@@ -83,6 +83,16 @@ export default function AuthPage({ onDone }) {
                         ["code", "Invite code"],
                     ]}
                 />
+                <p className="small">
+                    No invite code?{" "}
+                    <button className="link" onClick={() => { onBack(); setTimeout(() => location.assign("#request"), 50); }}>
+                        Request an invite
+                    </button>
+                    .
+                </p>
+                <button className="ghost" onClick={onBack}>
+                    Back to the home page
+                </button>
             </section>
         </main>
     );

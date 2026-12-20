@@ -5,11 +5,10 @@
 // MAX_TRIES wrong guesses. Any change or reset sets passwordChangedAt, which signs the user
 // out everywhere else (see middleware/auth.js).
 import bcrypt from "bcryptjs";
-import crypto from "node:crypto";
-import { config } from "../config.js";
 import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { mailReady, sendResetEmail } from "../mailer.js";
+import { cleanCode, hmac, newCode, newDigits, sameHash } from "../utils/codes.js";
 import { label } from "../utils/labels.js";
 import { below, rootOf } from "../utils/tree.js";
 import { access, hasRole, SUPER } from "./accessService.js";
@@ -19,15 +18,7 @@ const EMAIL_TTL = 10 * 60e3; // emailed codes last 10 minutes
 const OWNER_TTL = 24 * 3600e3; // codes from a Super Owner last 24 hours
 const RESEND_AFTER = 60e3; // at most one email a minute per account
 const MAX_TRIES = 5;
-const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: easy to read aloud
-
-const hmac = (code) =>
-    crypto.createHmac("sha256", config.jwtSecret).update(code).digest("hex");
-const sameHash = (a, b) =>
-    a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const cleanEmail = (email) => String(email || "").trim().toLowerCase();
-/** Codes are compared without spaces or dashes and in upper case, so "k7m2-qx9p" works. */
-const cleanCode = (code) => String(code || "").replace(/[\s-]/g, "").toUpperCase();
 
 function checkNew(password) {
     // bcrypt only uses the first 72 bytes, so longer passwords would be silently cut.
@@ -70,9 +61,9 @@ export async function requestEmailCode({ email }) {
     const key = { userId_purpose: { userId: user.id, purpose: "email" } };
     const last = await db.resetCode.findUnique({ where: key });
     if (last && Date.now() - last.createdAt < RESEND_AFTER) return reply; // the earlier code still works
-    const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
+    const { code, hash } = newDigits();
     const data = {
-        codeHash: hmac(code),
+        codeHash: hash,
         expiresAt: new Date(Date.now() + EMAIL_TTL),
         attempts: 0,
         createdAt: new Date(),
@@ -151,9 +142,9 @@ export async function createOwnerCode(uid, orgId, userId) {
         if (!ownGroup || houses || accounts || people > 1) fail(403, outside);
     }
 
-    const code = Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join("");
+    const { code, hash } = newCode();
     const data = {
-        codeHash: hmac(code),
+        codeHash: hash,
         expiresAt: new Date(Date.now() + OWNER_TTL),
         attempts: 0,
         createdAt: new Date(),
@@ -163,5 +154,5 @@ export async function createOwnerCode(uid, orgId, userId) {
         create: { userId, purpose: "owner", ...data },
         update: data,
     });
-    return { code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresAt: data.expiresAt };
+    return { code, expiresAt: data.expiresAt };
 }
