@@ -27,13 +27,20 @@ export function firstRule(rules, { texts, amount, direction }) {
 }
 
 /** A rule as a sentence, for the Rules screen. */
-export function describeRule(r, money) {
-    const what = r.direction === "in" ? "income" : "an expense";
+export function describeRule(r, money, linked = []) {
+    const what = r.direction === "in" ? "money comes in" : "money goes out";
     const when =
         r.field === "amount"
             ? r.op === "between"
-                ? `${what} is between ${money(Number(r.value))} and ${money(Number(r.value2))}`
-                : `${what} is exactly ${money(Number(r.value))}`
-            : `the description of ${what} ${r.op === "is" ? "is" : r.op === "starts" ? "starts with" : "contains"} "${r.value}"`;
-    return { when: `When ${when}`, then: `file it under ${r.category}${r.kind === "transfer" ? ", as a transfer" : ""}` };
+                ? `the amount is between ${money(Number(r.value))} and ${money(Number(r.value2))}`
+                : `the amount is exactly ${money(Number(r.value))}`
+            : `the description ${r.op === "is" ? "is" : r.op === "starts" ? "starts with" : "contains"} "${r.value}"`;
+    const note = linked.includes(r.category)
+        ? r.direction === "out"
+            ? " (on the balance sheet: adds to the investment or pays the loan)"
+            : " (on the balance sheet: takes from the investment or adds to the loan)"
+        : r.kind === "transfer"
+          ? ", as a transfer"
+          : "";
+    return { when: `When ${what} and ${when}`, then: `file it under ${r.category}${note}` };
 }

@@ -591,6 +591,11 @@ function Entries({ ws }) {
                                     <td className="left">
                                         {t.category}
                                         {t.imported && <span className="badge imported" title={t.imported.source || "From a statement"}>Imported</span>}
+                                        {(ws.data.linked || []).includes(t.category) && (
+                                            <span className="badge imported" title="Moves money on the balance sheet. Not counted as income or expense.">
+                                                Balance sheet
+                                            </span>
+                                        )}
                                         {t.note && <small className="note-line">{t.note}</small>}
                                     </td>
                                     <td>{t.account}</td>

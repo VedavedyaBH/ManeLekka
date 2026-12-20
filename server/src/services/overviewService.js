@@ -16,6 +16,7 @@ import {
     history,
     spendByCategory,
     visibleTo,
+    linkedCategories,
 } from "./reportService.js";
 
 /** Unique [id, name] pairs, the shape the client's dropdowns expect. */
@@ -34,7 +35,7 @@ export async function getOverview(uid, id, month, scope) {
     const root = rootOf(orgs, id);
 
     const ids = below(orgs, id);
-    const { where, ...sums } = await totals(ids, uid, period(month), all, mine);
+    const { where, listWhere, ...sums } = await totals(ids, uid, period(month), all, mine);
     const people = await contributions(where);
 
     // --- accounts: what each one lets this user do ---------------------------------------------
@@ -61,7 +62,7 @@ export async function getOverview(uid, id, month, scope) {
     const entryRows = await db.txn.findMany({
         where: {
             AND: [
-                where,
+                listWhere,
                 { account: { OR: [{ sharing: "shared" }, { ownerId: uid }] } },
             ],
         },
@@ -193,6 +194,7 @@ export async function getOverview(uid, id, month, scope) {
                 ? (({ total, cash, assets, liabilities }) => ({ total, cash, assets, liabilities }))(await netWorthFor(orgs, ids, uid, roles, mine))
                 : null,
         rules: await rulesFor(root.id), // import rules, applied while a statement is reviewed
+        linked: await linkedCategories(id), // categories tied to an investment or loan: balance sheet moves
         // lists
         accounts,
         entries,

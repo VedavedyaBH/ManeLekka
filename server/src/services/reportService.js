@@ -9,6 +9,32 @@ import { period, lastMonths, buckets } from "../utils/dates.js";
 import { label } from "../utils/labels.js";
 import { need, seesAll } from "./accessService.js";
 import { netWorthFor } from "./netWorthService.js";
+import { subtreeIds } from "./treeService.js";
+
+// Categories linked to an investment or a loan anywhere in the family. Money filed under them moves between cash and
+// the balance sheet, so it is neither income nor expense. Cached for a few seconds: one screen asks many times.
+const linkedCache = new Map();
+export async function linkedCategories(orgId) {
+    const hit = linkedCache.get(orgId);
+    if (hit && hit.at > Date.now() - 3000) return hit.list;
+    let root = orgId;
+    for (let i = 0; i < 20; i++) {
+        const o = await db.org.findUnique({ where: { id: root }, select: { parentId: true } });
+        if (!o?.parentId) break;
+        root = o.parentId;
+    }
+    const rows = await db.holding.findMany({
+        where: { orgId: { in: await subtreeIds(root) }, category: { not: null } },
+        select: { category: true },
+        distinct: ["category"],
+    });
+    const list = rows.map((r) => r.category);
+    linkedCache.set(orgId, { at: Date.now(), list });
+    if (linkedCache.size > 500) linkedCache.delete(linkedCache.keys().next().value);
+    return list;
+}
+/** Forget the cached linked categories (after an investment or loan is added, changed or removed). */
+export const forgetLinked = () => linkedCache.clear();
 
 /** Prisma filter: accounts this user may see (not private, or their own). uid = null means "not private only". */
 export const visibleTo = (uid) => [
@@ -21,7 +47,8 @@ export const visibleTo = (uid) => [
  * Also returns the Prisma `where` used, so callers can reuse the same filter for lists and charts.
  */
 export async function totals(ids, uid, [from, to], all, mine = false) {
-    const base = {
+    const linked = ids.length ? await linkedCategories(ids[0]) : [];
+    const listBase = {
         // mine: only accounts this user holds (the "Mine" view), all of whose income they may see
         account: mine ? { orgId: { in: ids }, ownerId: uid } : { orgId: { in: ids }, OR: visibleTo(uid) },
         date: { gte: from, lt: to },
@@ -33,15 +60,11 @@ export async function totals(ids, uid, [from, to], all, mine = false) {
             { counterOrgId: { notIn: ids } },
         ],
     };
+    // entries filed under an investment's or a loan's category are balance sheet moves, not income or expense
+    const base = linked.length ? { ...listBase, category: { notIn: linked } } : listBase;
     // Only "see all" users get everyone's income; others see all expenses plus income from their own accounts.
-    const where = all || mine
-        ? base
-        : {
-              AND: [
-                  base,
-                  { OR: [{ direction: "out" }, { account: { ownerId: uid } }] },
-              ],
-          };
+    const narrow = (b) => (all || mine ? b : { AND: [b, { OR: [{ direction: "out" }, { account: { ownerId: uid } }] }] });
+    const where = narrow(base);
     const rows = await db.txn.groupBy({
         by: ["direction"],
         _sum: { amount: true },
@@ -54,6 +77,7 @@ export async function totals(ids, uid, [from, to], all, mine = false) {
         costs: sum("out"),
         net: +(sum("in") - sum("out")).toFixed(2),
         where,
+        listWhere: narrow(listBase), // the same, but keeping investment and loan entries (for the entries list)
     };
 }
 
@@ -129,7 +153,7 @@ export async function getReport(uid, orgId, month, scope) {
     const ids = below(orgs, orgId);
     const build = async (months) => {
         const range = period(month, months);
-        const { where, ...sums } = await totals(ids, uid, range, all, mine);
+        const { where, listWhere, ...sums } = await totals(ids, uid, range, all, mine);
         const rows = await db.txn.groupBy({
             by: ["category", "direction"],
             _sum: { amount: true },

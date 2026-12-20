@@ -28,6 +28,7 @@ function AddRule({ ws, onDone }) {
         return next;
     });
     const cats = data.categories[v.direction];
+    const linked = data.linked || []; // categories tied to an investment or loan
     const submit = async (e) => {
         e.preventDefault();
         setError("");
@@ -41,10 +42,10 @@ function AddRule({ ws, onDone }) {
     return (
         <form className="rule-form" onSubmit={submit}>
             <label>
-                For
+                For money
                 <select value={v.direction} onChange={set("direction")}>
-                    <option value="out">Expenses</option>
-                    <option value="in">Income</option>
+                    <option value="out">going out (paid, debited)</option>
+                    <option value="in">coming in (received, credited)</option>
                 </select>
             </label>
             <label>
@@ -91,13 +92,23 @@ function AddRule({ ws, onDone }) {
                     ))}
                 </select>
             </label>
-            <label>
-                As
-                <select value={v.kind} onChange={set("kind")}>
-                    <option value="normal">{v.direction === "in" ? "Income" : "Expense"}</option>
-                    <option value="transfer">Transfer (not counted)</option>
-                </select>
-            </label>
+            {linked.includes(v.category) ? (
+                <p className="dim rule-note">
+                    {v.category} is linked to an investment or loan on the balance sheet, so these lines won't count as
+                    income or expense.{" "}
+                    {v.direction === "out"
+                        ? "Money going out under it adds to an investment, or pays a loan down."
+                        : "Money coming in under it takes from an investment, or adds to a loan."}
+                </p>
+            ) : (
+                <label>
+                    As
+                    <select value={v.kind} onChange={set("kind")}>
+                        <option value="normal">{v.direction === "in" ? "Income" : "Expense"}</option>
+                        <option value="transfer">Transfer (not counted)</option>
+                    </select>
+                </label>
+            )}
             <div className="form-actions">
                 <button>Add rule</button>
                 <button type="button" className="ghost" onClick={onDone}>
@@ -118,15 +129,16 @@ export default function Rules({ ws }) {
             <section className="card">
                 <h2>Import rules</h2>
                 <p className="dim">
-                    Rules decide the category of statement lines you see again and again. For example: when an expense's
-                    description contains "paytm", file it under Investments. They are checked from top to bottom when you
+                    Rules decide the category of statement lines you see again and again. For example: when money goes
+                    out and the description contains "paytm", file it under Investments. Pick "going out" for anything
+                    you pay, even when it goes into an investment. They are checked from top to bottom when you
                     import a statement, before the automatic guess, and the first one that fits is used. You can still
                     change any row before adding it.
                 </p>
                 {rules.length ? (
                     <ol className="rules">
                         {rules.map((r) => {
-                            const { when, then } = describeRule(r, money);
+                            const { when, then } = describeRule(r, money, data.linked);
                             return (
                                 <li key={r.id}>
                                     <span>

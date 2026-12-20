@@ -383,3 +383,4 @@ td.left,th.left{text-align:left}
 .title .segmented.scope{margin:0 0 0 auto}.title .segmented.scope+input{margin-left:.5rem}
 @media(max-width:720px){.title .segmented.scope{margin:0}}
 .paper .balance-table{margin-top:1.6rem}
+.rule-form .rule-note{flex-basis:100%;margin:0;font-size:.85rem}

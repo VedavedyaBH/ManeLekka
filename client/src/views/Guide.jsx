@@ -239,7 +239,9 @@ export default function Guide({ ws }) {
                     </li>
                     <li>
                         <Ui>Balance sheet</Ui> shows net assets (book value): cash and bank, plus investments, minus
-                        borrowings. Everyone with an account sees their own; only owners see the whole house's. The Report
+                        borrowings. Link each investment or loan to its own category: anything filed under that category moves
+                        money between cash and the investment or loan, and is not counted as income or expense (those entries
+                        carry a Balance sheet tag). Everyone with an account sees their own; only owners see the whole house's. The Report
                         adds it under the income statement, at the end of the month and the quarter. Set each account's starting balance there, then add investments and loans and link each to
                         a category. Money put in under the linked category (for example Investments or Loan payment) moves into
                         that investment or pays off that loan.
