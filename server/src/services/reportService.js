@@ -8,6 +8,7 @@ import { below } from "../utils/tree.js";
 import { period, lastMonths, buckets } from "../utils/dates.js";
 import { label } from "../utils/labels.js";
 import { need, seesAll } from "./accessService.js";
+import { netWorthFor } from "./netWorthService.js";
 
 /** Prisma filter: accounts this user may see (not private, or their own). uid = null means "not private only". */
 export const visibleTo = (uid) => [
@@ -19,9 +20,10 @@ export const visibleTo = (uid) => [
  * Revenue, costs and net for a set of orgs (an org plus everything below it), between two dates.
  * Also returns the Prisma `where` used, so callers can reuse the same filter for lists and charts.
  */
-export async function totals(ids, uid, [from, to], all) {
+export async function totals(ids, uid, [from, to], all, mine = false) {
     const base = {
-        account: { orgId: { in: ids }, OR: visibleTo(uid) },
+        // mine: only accounts this user holds (the "Mine" view), all of whose income they may see
+        account: mine ? { orgId: { in: ids }, ownerId: uid } : { orgId: { in: ids }, OR: visibleTo(uid) },
         date: { gte: from, lt: to },
         kind: { not: "transfer" },
         // Money moving between two houses inside this view cancels out, so it is left out.
@@ -32,7 +34,7 @@ export async function totals(ids, uid, [from, to], all) {
         ],
     };
     // Only "see all" users get everyone's income; others see all expenses plus income from their own accounts.
-    const where = all
+    const where = all || mine
         ? base
         : {
               AND: [
@@ -83,22 +85,22 @@ export async function contributions(where) {
 }
 
 /** Month-by-month costs and revenue for the six months ending at `month`. ids as for totals. */
-export const history = (ids, uid, month, all) =>
+export const history = (ids, uid, month, all, mine = false) =>
     Promise.all(
         lastMonths(month).map(async (m) => {
-            const t = await totals(ids, uid, period(m), all);
+            const t = await totals(ids, uid, period(m), all, mine);
             return { month: m, costs: t.costs, revenue: t.revenue };
         }),
     );
 
 /** The trend chart by week, month or quarter: [{key, label, tip, costs, revenue}], oldest first. */
-export async function getTrend(uid, orgId, month, step) {
+export async function getTrend(uid, orgId, month, step, scope) {
     const { orgs, roles } = await need(uid, orgId);
     const all = seesAll(roles, orgId);
     const ids = below(orgs, orgId);
     return Promise.all(
         buckets(month, step).map(async ({ range, ...b }) => {
-            const t = await totals(ids, uid, range, all);
+            const t = await totals(ids, uid, range, all, scope === "mine");
             return { ...b, costs: t.costs, revenue: t.revenue };
         }),
     );
@@ -120,13 +122,14 @@ export const spendByCategory = async (where) =>
         .sort((a, b) => b.amount - a.amount);
 
 /** The data behind the Report tab: this month and this quarter, line by line. */
-export async function getReport(uid, orgId, month) {
+export async function getReport(uid, orgId, month, scope) {
     const { orgs, roles } = await need(uid, orgId);
     const all = seesAll(roles, orgId);
+    const mine = scope === "mine";
     const ids = below(orgs, orgId);
     const build = async (months) => {
         const range = period(month, months);
-        const { where, ...sums } = await totals(ids, uid, range, all);
+        const { where, ...sums } = await totals(ids, uid, range, all, mine);
         const rows = await db.txn.groupBy({
             by: ["category", "direction"],
             _sum: { amount: true },
@@ -144,9 +147,19 @@ export async function getReport(uid, orgId, month) {
             people: await contributions(where),
         };
     };
+    // the balance sheet at the end of the month and of the quarter (or today, if that comes first)
+    const sheetAt = async (months) => {
+        const tomorrow = new Date(new Date().toISOString().slice(0, 10)); // midnight UTC today...
+        tomorrow.setUTCDate(tomorrow.getUTCDate() + 1); // ...plus a day, so today's entries count
+        const end = new Date(Math.min(period(month, months)[1], tomorrow));
+        const nw = await netWorthFor(orgs, ids, uid, roles, mine, end);
+        return { at: new Date(end - 86400000), ...nw };
+    };
     return {
         owner: all,
-        history: await history(ids, uid, month, all),
+        scope: mine ? "mine" : "house",
+        balance: all || mine ? { month: await sheetAt(1), quarter: await sheetAt(3) } : null,
+        history: await history(ids, uid, month, all, mine),
         month: await build(1),
         quarter: await build(3),
     };

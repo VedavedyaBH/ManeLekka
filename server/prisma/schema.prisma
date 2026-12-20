@@ -41,6 +41,7 @@ model User {
   grants      Grant[]
   resetCodes  ResetCode[]
   imports     ImportBatch[]
+  holdings    Holding[]
 }
 model Org {
   id       String       @id @default(uuid()) @db.Uuid
@@ -185,6 +186,9 @@ model Holding {
   orgId     String      @db.Uuid
   org       Org         @relation(fields: [orgId], references: [id])
   type      HoldingType
+  // null: the house's own; a user id: that person's personal investment or loan (their "Mine" balance sheet)
+  ownerId   String?     @db.Uuid
+  owner     User?       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name      String
   opening   Decimal     @db.Decimal(14, 2) // value (or amount owed) before the entries in the app
   category  String?

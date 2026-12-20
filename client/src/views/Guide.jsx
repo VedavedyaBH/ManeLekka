@@ -233,8 +233,14 @@ export default function Guide({ ws }) {
                         Use your browser's Print to save it as a PDF.
                     </li>
                     <li>
-                        <Ui>Balance sheet</Ui> (owners) shows net assets (book value): cash and bank, plus investments, minus
-                        borrowings. Set each account's starting balance there, then add investments and loans and link each to
+                        If you hold accounts of your own, switch between <Ui>Mine</Ui> and <Ui>Whole house</Ui> at the top of
+                        the Overview, Report and Balance sheet. Mine shows only accounts you hold (not joint ones), with your own
+                        investments and loans.
+                    </li>
+                    <li>
+                        <Ui>Balance sheet</Ui> shows net assets (book value): cash and bank, plus investments, minus
+                        borrowings. Everyone with an account sees their own; only owners see the whole house's. The Report
+                        adds it under the income statement, at the end of the month and the quarter. Set each account's starting balance there, then add investments and loans and link each to
                         a category. Money put in under the linked category (for example Investments or Loan payment) moves into
                         that investment or pays off that loan.
                     </li>

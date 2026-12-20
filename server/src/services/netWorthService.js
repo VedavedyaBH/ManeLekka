@@ -6,12 +6,14 @@
 //  * Investments and loans are Holdings, each linked to a category. Spending in an investment's category moves
 //    money from cash into the investment; paying in a loan's category moves cash into paying the loan off.
 //    Entries marked as transfers count here too, and come out of cash (they are left out of the totals).
-// Only people who see everything in the org (owners) see net worth: it reveals everyone's income.
+// Two scopes. "house": the org's accounts as the user may see them, with the house's own investments and loans;
+// only people who see everyone's income (owners) get it. "mine": only accounts the user holds, with their personal
+// investments and loans (Holding.ownerId); anyone with an account can see their own.
 import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { below, rootOf } from "../utils/tree.js";
 import { label } from "../utils/labels.js";
-import { need, seesAll, hasRole, ADMIN } from "./accessService.js";
+import { need, seesAll, hasRole, ADMIN, WRITE } from "./accessService.js";
 import { totals, visibleTo } from "./reportService.js";
 import { categoriesFor } from "./categoryService.js";
 
@@ -19,16 +21,21 @@ const EVER = new Date("1900-01-01");
 const MAX = 1e12;
 const round = (n) => Math.round(n * 100) / 100;
 
-/** Net worth for org ids `ids` (an org and everything below it). Assumes the caller checked the user sees all. */
-export async function netWorthFor(orgs, ids, uid, roles) {
-    const until = new Date(Date.now() + 86400000);
-    const t = await totals(ids, uid, [EVER, until], true);
+/** Net worth for org ids `ids` (an org and everything below it). For "house", the caller checks the user sees all. */
+export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = null) {
+    // asOf: the balance sheet at the end of that day's previous day (a date the report passes); default: now
+    const until = asOf ?? new Date(Date.now() + 86400000);
+    const t = await totals(ids, uid, [EVER, until], true, mine);
+    const accountsHere = (orgIds) => (mine ? { orgId: { in: orgIds }, ownerId: uid } : { orgId: { in: orgIds }, OR: visibleTo(uid) });
     const accountRows = await db.account.findMany({
-        where: { orgId: { in: ids }, OR: visibleTo(uid) },
+        where: accountsHere(ids),
         include: { owner: true },
         orderBy: { name: "asc" },
     });
-    const holdingRows = await db.holding.findMany({ where: { orgId: { in: ids } }, orderBy: { createdAt: "asc" } });
+    const holdingRows = await db.holding.findMany({
+        where: { orgId: { in: ids }, ownerId: mine ? uid : null },
+        orderBy: { createdAt: "asc" },
+    });
     let movedFromCash = 0; // transfers into holdings, which the totals leave out
     const holdings = await Promise.all(
         holdingRows.map(async (h) => {
@@ -40,8 +47,9 @@ export async function netWorthFor(orgs, ids, uid, roles) {
                     _sum: { amount: true },
                     where: {
                         category: h.category,
+                        date: { lt: until },
                         kind: { in: ["normal", "transfer"] },
-                        account: { orgId: { in: scope }, OR: visibleTo(uid) },
+                        account: accountsHere(scope),
                     },
                 });
                 for (const r of rows) {
@@ -62,7 +70,7 @@ export async function netWorthFor(orgs, ids, uid, roles) {
                 opening: Number(h.opening),
                 paid: round(h.type === "asset" ? out - inn : out - inn), // added (asset) or paid off (loan) through entries
                 value: round(value),
-                canEdit: hasRole(roles, h.orgId, ADMIN),
+                canEdit: mine || hasRole(roles, h.orgId, ADMIN),
             };
         }),
     );
@@ -89,17 +97,28 @@ export async function netWorthFor(orgs, ids, uid, roles) {
     };
 }
 
-/** The Balance sheet screen. */
-export async function getNetWorth(uid, orgId) {
+/** The Balance sheet screen. scope "mine" (your own) or "house" (owners only). */
+export async function getNetWorth(uid, orgId, scope) {
+    const mine = scope === "mine";
     const { orgs, roles } = await need(uid, orgId);
-    if (!seesAll(roles, orgId)) fail(403, "Only owners can see the balance sheet");
+    if (!mine && !seesAll(roles, orgId)) fail(403, "Only owners can see the house's balance sheet. Switch to Mine to see yours.");
     const ids = below(orgs, orgId);
     const cats = await categoriesFor(rootOf(orgs, orgId).id);
     return {
-        ...(await netWorthFor(orgs, ids, uid, roles)),
-        canManage: hasRole(roles, orgId, ADMIN),
+        ...(await netWorthFor(orgs, ids, uid, roles, mine)),
+        scope: mine ? "mine" : "house",
+        canManage: mine ? hasRole(roles, orgId, WRITE) : hasRole(roles, orgId, ADMIN),
         categories: cats.out,
     };
+}
+
+/** Personal ones only by their owner; the house's ones by its house owners. */
+async function canChange(uid, h) {
+    if (h.ownerId) {
+        if (h.ownerId !== uid) fail(403, "This belongs to someone else");
+        return need(uid, h.orgId);
+    }
+    return need(uid, h.orgId, ADMIN);
 }
 
 const amount = (v, what, allowNegative = false) => {
@@ -117,12 +136,13 @@ async function checkHolding(orgs, orgId, body) {
     return { name, category, opening: amount(body.opening, body.type === "liability" ? "the amount owed" : "the current value") };
 }
 
-/** Adds an investment (type asset) or a loan (type liability). House owners only. */
+/** Adds an investment (type asset) or a loan (type liability): the house's (house owners) or, with scope "mine", your own. */
 export async function addHolding(uid, orgId, body) {
-    const { orgs } = await need(uid, orgId, ADMIN);
+    const mine = body.scope === "mine";
+    const { orgs } = await need(uid, orgId, mine ? WRITE : ADMIN);
     if (!["asset", "liability"].includes(body.type)) fail(400, "Choose investment or loan");
     if ((await db.holding.count({ where: { orgId } })) >= 100) fail(400, "A house can have up to 100 of these");
-    await db.holding.create({ data: { orgId, type: body.type, ...(await checkHolding(orgs, orgId, body)) } });
+    await db.holding.create({ data: { orgId, type: body.type, ownerId: mine ? uid : null, ...(await checkHolding(orgs, orgId, body)) } });
     return { ok: true };
 }
 
@@ -130,7 +150,7 @@ export async function addHolding(uid, orgId, body) {
 export async function updateHolding(uid, id, body) {
     const h = await db.holding.findUnique({ where: { id } });
     if (!h) fail(404, "Not found");
-    const { orgs } = await need(uid, h.orgId, ADMIN);
+    const { orgs } = await canChange(uid, h);
     await db.holding.update({ where: { id }, data: await checkHolding(orgs, h.orgId, { ...body, type: h.type }) });
     return { ok: true };
 }
@@ -138,7 +158,7 @@ export async function updateHolding(uid, id, body) {
 export async function removeHolding(uid, id) {
     const h = await db.holding.findUnique({ where: { id } });
     if (!h) fail(404, "Not found");
-    await need(uid, h.orgId, ADMIN);
+    await canChange(uid, h);
     await db.holding.delete({ where: { id } });
     return { ok: true };
 }

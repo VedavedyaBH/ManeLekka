@@ -28,13 +28,20 @@ export default function App() {
 
   const { data, view } = ws;
   return <>
-    <Header title={data?.project} views={[...VIEWS.filter(v => v !== 'Balance sheet' || data?.owner), ...(data?.appAdmin ? ['Invitations'] : [])]} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
+    <Header title={data?.project} views={[...VIEWS.filter(v => v !== 'Balance sheet' || data?.owner || data?.hasOwn), ...(data?.appAdmin ? ['Invitations'] : [])]} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
     <main className="app">
       <nav><h2>Organisation</h2><Tree orgs={ws.orgs} sel={ws.sel} pick={ws.setSel} /></nav>
       <div>
         <div className="title">
           <h1>{ws.org?.name}</h1>
           {/* the month only matters where figures are shown */}
+          {/* Mine / Whole house: for people who hold accounts here (owners can also see the whole house's balance sheet) */}
+          {(view === 'Overview' || view === 'Report' || (view === 'Balance sheet' && data?.owner)) && data?.hasOwn && (
+            <div className="segmented scope" role="group" aria-label="Whose figures">
+              <button type="button" aria-pressed={ws.scope === 'mine'} onClick={() => ws.setScope('mine')}>Mine</button>
+              <button type="button" aria-pressed={ws.scope !== 'mine'} onClick={() => ws.setScope('house')}>{ws.org?.type === 'group' ? 'Whole family' : 'Whole house'}</button>
+            </div>
+          )}
           {(view === 'Overview' || view === 'Report') && <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />}
         </div>
         <p className="error">{ws.error}</p>

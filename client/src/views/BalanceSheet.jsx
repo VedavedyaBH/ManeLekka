@@ -92,7 +92,7 @@ function HoldingsCard({ type, ws, sheet }) {
                 <Form
                     toggle={`Add ${type === "asset" ? "an investment" : "a loan"}`}
                     action="Add"
-                    onSubmit={(v) => ws.send(`/orgs/${ws.sel}/holdings`, { ...v, type })}
+                    onSubmit={(v) => ws.send(`/orgs/${ws.sel}/holdings`, { ...v, type, scope: sheet.scope })}
                     fields={[
                         ["name", type === "asset" ? "Name, like Mutual funds" : "Name, like Home loan"],
                         ["opening", t.start, null, "number"],
@@ -118,13 +118,13 @@ function HoldingsCard({ type, ws, sheet }) {
 }
 
 export default function BalanceSheet({ ws }) {
-    const { sheet, data } = ws;
-    if (!data.owner) return <p>Only owners can see the balance sheet, because it includes everyone's income.</p>;
+    const { sheet } = ws;
     if (!sheet) return <p className="dim">Loading the balance sheet…</p>;
+    const mine = sheet.scope === "mine";
     return (
         <>
             <section className="card sheet-head">
-                <span>Net assets (book value)</span>
+                <span>{mine ? "Your net assets (book value)" : "Net assets (book value)"}</span>
                 <b className={sheet.total < 0 ? "neg" : ""}>{money(sheet.total)}</b>
                 <div className="sheet-sum">
                     <span>
@@ -169,6 +169,17 @@ export default function BalanceSheet({ ws }) {
                 ))}
             </section>
 
+            {mine ? (
+                <p className="dim small-print">
+                    Your own balance sheet: only accounts you hold (not joint ones) and the investments and loans you add
+                    here. Nobody else sees these figures.
+                </p>
+            ) : (
+                <p className="dim small-print">
+                    The house's balance sheet: its accounts as you can see them, and the investments and loans added for the
+                    house. Personal ones stay on each person's own sheet.
+                </p>
+            )}
             <HoldingsCard type="asset" ws={ws} sheet={sheet} />
             <HoldingsCard type="liability" ws={ws} sheet={sheet} />
 

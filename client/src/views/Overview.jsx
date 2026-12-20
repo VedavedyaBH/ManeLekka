@@ -26,7 +26,7 @@ function TrendCard({ ws }) {
         if (step === "month") return setPoints(null);
         let live = true;
         setError("");
-        api(`/orgs/${sel}/trend?month=${month}&step=${step}`)
+        api(`/orgs/${sel}/trend?month=${month}&step=${step}&scope=${data.scope}`)
             .then((p) => live && setPoints(p))
             .catch((e) => live && setError(e.message));
         return () => (live = false);
@@ -56,7 +56,7 @@ function BalanceCard({ ws }) {
     return (
         <section className="card balance-card">
             <div>
-                <span className="dim">Net assets (book value)</span>
+                <span className="dim">{ws.data.scope === "mine" ? "Your net assets (book value)" : "Net assets (book value)"}</span>
                 <b>{rupees(b.total)}</b>
             </div>
             <div className="balance-parts">
@@ -78,24 +78,25 @@ function BalanceCard({ ws }) {
 }
 
 function Tiles({ data, ws }) {
+    const mine = data.scope === "mine";
     return (
         <>
         <div className="tiles">
-            {(data.owner || data.canIncome) && (
+            {(data.owner || data.canIncome || mine) && (
                 <div className="card tile stat in">
-                    <span>{data.owner ? "Revenue" : "Your income"}</span>
+                    <span>{mine ? "Your income" : data.owner ? "Revenue" : "Your income"}</span>
                     <b>{rupees(data.totals.revenue)}</b>
                     <small>{change(data.history, "revenue")}</small>
                 </div>
             )}
             <div className="card tile stat out">
-                <span>{data.owner ? "Expenses" : "House expenses"}</span>
+                <span>{mine ? "Your expenses" : data.owner ? "Expenses" : "House expenses"}</span>
                 <b>{rupees(data.totals.costs)}</b>
                 <small>{change(data.history)}</small>
             </div>
-            {data.owner && (
+            {(data.owner || mine) && (
                 <div className="card tile stat net">
-                    <span>Net surplus</span>
+                    <span>{mine ? "Your surplus" : "Net surplus"}</span>
                     <b>{rupees(data.totals.net)}</b>
                     <small>
                         {share(data.totals.net, data.totals.revenue)} of revenue

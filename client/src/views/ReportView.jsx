@@ -1,10 +1,13 @@
-// The printable earnings statement: this month and this quarter side by side.
+// The printable report: the income statement for this month and this quarter side by side, then the balance
+// sheet at the end of each. "Mine" (ws.scope) narrows both to the accounts the user holds.
 import { Legend, Trend } from "../components/Charts.jsx";
 import { money, day, change } from "../format.js";
 
 function Statement({ r, name }) {
     const cols = [r.month, r.quarter];
-    const hasIncome = r.owner || cols.some((c) => c.revenue); // members with no income see no income section
+    const mine = r.scope === "mine";
+    const full = r.owner || mine; // sees all the income in these figures
+    const hasIncome = full || cols.some((c) => c.revenue); // members with no income see no income section
     const showIncomeBars = r.history.some((h) => h.revenue);
 
     const line = (label, values, cls) => (
@@ -59,7 +62,7 @@ function Statement({ r, name }) {
         <article className="paper">
             <h1>{name}</h1>
             <p>
-                {r.owner ? "Earnings statement" : "Your statement"}. Expenses{" "}
+                {mine ? "Your income statement (accounts you hold)" : r.owner ? "Income statement" : "Your statement"}. Expenses{" "}
                 {change(r.history)}
             </p>
             <Trend history={r.history} owner={showIncomeBars} />
@@ -82,7 +85,7 @@ function Statement({ r, name }) {
                 <tbody>
                     {hasIncome && (
                         <>
-                            {head(r.owner ? "Revenue" : "Your income")}
+                            {head(r.owner && !mine ? "Revenue" : "Your income")}
                             {categories("in")}
                             {line(
                                 "Total income",
@@ -98,7 +101,7 @@ function Statement({ r, name }) {
                         cols.map((c) => c.costs),
                         "total",
                     )}
-                    {r.owner && (
+                    {full && (
                         <>
                             {line(
                                 "Net surplus",
@@ -119,7 +122,60 @@ function Statement({ r, name }) {
                     {byPerson("expense")}
                 </tbody>
             </table>
+            {r.balance && <BalanceTable b={r.balance} mine={mine} />}
         </article>
+    );
+}
+
+/** The balance sheet at the end of the month and of the quarter (or today, when that comes first). */
+function BalanceTable({ b, mine }) {
+    // in the last month of a quarter (or when both end today) the two dates are the same: show one column
+    const cols = b.month.at === b.quarter.at ? [b.month] : [b.month, b.quarter];
+    const span = cols.length + 1;
+    const row = (label, values, key, cls) => (
+        <tr key={key ?? label} className={cls}>
+            <td>{label}</td>
+            {values.map((v, i) => (
+                <td key={i}>{money(v)}</td>
+            ))}
+        </tr>
+    );
+    // one row per investment or loan (by id: two can share a name)
+    const items = (type) => [...new Map(cols.flatMap((c) => c.holdings.filter((h) => h.type === type).map((h) => [h.id, h.name]))).entries()];
+    const valueOf = (c, id) => c.holdings.find((h) => h.id === id)?.value ?? 0;
+    return (
+        <table className="balance-table">
+            <thead>
+                <tr>
+                    <th>{mine ? "Your balance sheet" : "Balance sheet"}</th>
+                    {cols.map((c, i) => (
+                        <th key={i}>
+                            At {day(c.at)}
+                        </th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                <tr className="head">
+                    <td colSpan={span}>Assets</td>
+                </tr>
+                {row("Cash and bank", cols.map((c) => c.cash))}
+                {items("asset").map(([id, n]) => row(n, cols.map((c) => valueOf(c, id)), id))}
+                {row("Total assets", cols.map((c) => c.cash + c.assets), null, "total")}
+                <tr className="head">
+                    <td colSpan={span}>Borrowings</td>
+                </tr>
+                {items("liability").length ? (
+                    items("liability").map(([id, n]) => row(n, cols.map((c) => valueOf(c, id)), id))
+                ) : (
+                    <tr>
+                        <td colSpan={span} className="dim">None</td>
+                    </tr>
+                )}
+                {row("Total borrowings", cols.map((c) => c.liabilities), null, "total")}
+                {row("Net assets (book value)", cols.map((c) => c.total), null, "total")}
+            </tbody>
+        </table>
     );
 }
 

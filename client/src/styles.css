@@ -380,3 +380,6 @@ td.left,th.left{text-align:left}
 .pager button{min-height:32px;min-width:34px;padding:.15rem .6rem;font-size:.82rem}
 .pager button[aria-current=page]{background:rgba(46,165,140,.18);color:var(--text);border-color:var(--teal)}
 .pager .gap{padding:0 .2rem}
+.title .segmented.scope{margin:0 0 0 auto}.title .segmented.scope+input{margin-left:.5rem}
+@media(max-width:720px){.title .segmented.scope{margin:0}}
+.paper .balance-table{margin-top:1.6rem}
