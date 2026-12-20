@@ -2,6 +2,17 @@ import { useEffect, useState } from "react";
 import { logout } from "../api.js";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../pwa.js";
 
+// Tab icons (inline SVG, drawn with the text colour). On phones the tabs become a floating tray at the bottom
+// of the screen, iOS style, with the icon over a short label; on wider screens the icons are hidden.
+const ICON = {
+    Overview: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10",
+    "Balance sheet": "M12 4v16M5 20h14M4 9h16M7 9l-3 6a3 3 0 0 0 6 0zM17 9l-3 6a3 3 0 0 0 6 0z",
+    Report: "M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5M10 15.5h5",
+    Rules: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+    Settings: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
+};
+const SHORT = { "Balance sheet": "Balance" };
+
 /** Top bar: the ManeLekka brand with the family group's name, the tabs, and a ☰ menu with the user's name, role,
  *  Getting started, Invitations (app admins only, kept out of the tabs so they fit on phones), Install app and Sign out. */
 export default function Header({ title, views, view, setView, me, role, admin }) {
@@ -16,17 +27,24 @@ export default function Header({ title, views, view, setView, me, role, admin })
                 ManeLekka
             </strong>
             {title && <span className="family">{title}</span>}
-            <div className="tabs">
+            <nav className="tabs" aria-label="Screens">
                 {views.map((v) => (
                     <button
                         key={v}
                         className={view === v ? "tab on" : "tab"}
+                        aria-current={view === v ? "page" : undefined}
                         onClick={() => setView(v)}
                     >
-                        {v}
+                        {ICON[v] && (
+                            <svg className="tab-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d={ICON[v]} />
+                            </svg>
+                        )}
+                        <span className="tab-long">{v}</span>
+                        <span className="tab-short" aria-hidden="true">{SHORT[v] ?? v}</span>
                     </button>
                 ))}
-            </div>
+            </nav>
             <button
                 className="ghost burger"
                 aria-label="Menu"

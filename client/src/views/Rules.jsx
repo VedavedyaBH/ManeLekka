@@ -183,16 +183,16 @@ export default function Rules({ ws }) {
                                 );
                             return (
                                 <li key={r.id}>
+                                    <div className="rule-row">
                                     <span>
                                         {when}, <b>{then}</b>.
                                     </span>
                                     {data.canAddCategory && (
-                                        <button key="edit" type="button" className="ghost" onClick={() => (setAdding(false), setEditing(r.id))}>
-                                            Edit
-                                        </button>
-                                    )}
-                                    {data.canAddCategory && (
-                                        <button
+                                        <span className="rule-actions">
+                                            <button key="edit" type="button" className="ghost" onClick={() => (setAdding(false), setEditing(r.id))}>
+                                                Edit
+                                            </button>
+                                            <button
                                             key="delete"
                                             type="button"
                                             className="ghost danger-text"
@@ -201,9 +201,11 @@ export default function Rules({ ws }) {
                                                 ws.confirmDo("Delete this rule?", () => ws.send(`/rules/${r.id}`, null, "DELETE"))
                                             }
                                         >
-                                            Delete
-                                        </button>
+                                                Delete
+                                            </button>
+                                        </span>
                                     )}
+                                    </div>
                                 </li>
                             );
                         })}
