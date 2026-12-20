@@ -48,6 +48,9 @@ function useSize(ref) {
  * Six months as a line chart: months along the x-axis, rupees up the y-axis, one line for expenses
  * and, with `owner`, one for income. Hover (or tap) a month for its exact figures.
  */
+const name = (p) => p.label ?? monthShort(p.month);
+
+/** A line chart of income and expenses. Points are months ({month}) or any buckets ({key, label, tip}). */
 export function Trend({ history, owner }) {
     const box = useRef(null);
     const { w, h } = useSize(box);
@@ -69,12 +72,12 @@ export function Trend({ history, owner }) {
     };
     const m = hover == null ? null : history[hover];
     const summary = series
-        .map((s) => `${s.name}: ${history.map((h2) => `${monthShort(h2.month)} ${rupees(h2[s.key] || 0)}`).join(", ")}`)
+        .map((s) => `${s.name}: ${history.map((h2) => `${name(h2)} ${rupees(h2[s.key] || 0)}`).join(", ")}`)
         .join(". ");
     return (
         <div className="chart" ref={box} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)}>
             {w > 0 && h > 0 && (
-                <svg width={w} height={h} role="img" aria-label={`Six months. ${summary}`}>
+                <svg width={w} height={h} role="img" aria-label={`Trend. ${summary}`}>
                     {[0, top / 2, top].map((v) => (
                         <g key={v}>
                             <line className="grid" x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} />
@@ -84,8 +87,15 @@ export function Trend({ history, owner }) {
                         </g>
                     ))}
                     {history.map((h2, i) => (
-                        <text key={h2.month} className="lbl" x={x(i)} y={h - 5} textAnchor="middle">
-                            {monthShort(h2.month)}
+                        <text
+                            key={h2.key ?? h2.month}
+                            className="lbl"
+                            x={x(i)}
+                            y={h - 5}
+                            textAnchor={i === n - 1 && name(h2).length > 4 ? "end" : "middle"} // long last label stays inside
+                        >
+                            {/* on narrow charts, label every other point so the labels don't touch */}
+                            {iw / Math.max(1, n - 1) < 44 && i % 2 !== (n - 1) % 2 ? "" : name(h2)}
                         </text>
                     ))}
                     {m && <line className="cross" x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} />}
@@ -104,7 +114,7 @@ export function Trend({ history, owner }) {
             )}
             {m && (
                 <div className={"tip" + (hover > n / 2 ? " flip" : "")} style={{ left: x(hover) }}>
-                    <b>{monthShort(m.month)}</b>
+                    <b>{m.tip ?? name(m)}</b>
                     {series.map((s) => (
                         <span key={s.key} className={s.cls}>
                             {s.name} <b>{rupees(m[s.key] || 0)}</b>

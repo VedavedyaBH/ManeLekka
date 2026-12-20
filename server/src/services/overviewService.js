@@ -64,6 +64,7 @@ export async function getOverview(uid, id, month) {
         include: {
             account: { include: { owner: true } },
             counterOrg: { select: { name: true } },
+            import: { select: { id: true, source: true, createdAt: true, _count: { select: { txns: true } } } },
         },
         orderBy: { date: "desc" },
         take: 200,
@@ -75,6 +76,7 @@ export async function getOverview(uid, id, month) {
         .map((t) => ({
             id: t.id,
             date: t.date.toISOString().slice(0, 10),
+            accountId: t.accountId,
             account: t.account.name,
             holder: t.account.owner ? label(t.account.owner) : "Joint", // whose account
             house: orgs.find((o) => o.id === t.account.orgId)?.name,
@@ -84,6 +86,14 @@ export async function getOverview(uid, id, month) {
             kind: t.kind, // normal | transfer | interhouse
             otherHouse: t.counterOrg?.name ?? null,
             amount: Number(t.amount),
+            // from a statement import: which one, and how many entries it added (for "delete the whole import")
+            imported: t.import && {
+                id: t.import.id,
+                source: t.import.source,
+                at: t.import.createdAt.toISOString().slice(0, 10),
+                count: t.import._count.txns,
+            },
+            // the same people may edit (category, description) and delete
             canDelete:
                 isSuper ||
                 t.account.ownerId === uid ||

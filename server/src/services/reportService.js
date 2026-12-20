@@ -5,7 +5,7 @@
 //  * only people who "see all" get everyone's income; others get expenses plus their own income (totals)
 import { db } from "../db.js";
 import { below } from "../utils/tree.js";
-import { period, lastMonths } from "../utils/dates.js";
+import { period, lastMonths, buckets } from "../utils/dates.js";
 import { label } from "../utils/labels.js";
 import { need, seesAll } from "./accessService.js";
 
@@ -90,6 +90,19 @@ export const history = (ids, uid, month, all) =>
             return { month: m, costs: t.costs, revenue: t.revenue };
         }),
     );
+
+/** The trend chart by week, month or quarter: [{key, label, tip, costs, revenue}], oldest first. */
+export async function getTrend(uid, orgId, month, step) {
+    const { orgs, roles } = await need(uid, orgId);
+    const all = seesAll(roles, orgId);
+    const ids = below(orgs, orgId);
+    return Promise.all(
+        buckets(month, step).map(async ({ range, ...b }) => {
+            const t = await totals(ids, uid, range, all);
+            return { ...b, costs: t.costs, revenue: t.revenue };
+        }),
+    );
+}
 
 /** Expenses grouped by category, biggest first. */
 export const spendByCategory = async (where) =>

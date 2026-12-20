@@ -96,6 +96,7 @@ export default function ImportStatement({ ws, close }) {
         try {
             const reply = await send("/txns/import", {
                 accountId,
+                source: `${found.bank ?? "Bank"} ${found.kind === "card" ? "credit card statement" : "account statement"}`,
                 rows: chosen.map((r) => ({
                     date: r.date,
                     amount: r.amount,
@@ -129,15 +130,38 @@ export default function ImportStatement({ ws, close }) {
             {result ? (
                 <>
                     <p>
+                        {result.undone !== undefined ? `Removed the ${result.undone} ${result.undone === 1 ? "entry" : "entries"} this import added.` : <>
                         Added {result.added} {result.added === 1 ? "entry" : "entries"}.
                         {result.skipped > 0 && ` ${result.skipped} ${result.skipped === 1 ? "was" : "were"} already there, so ${result.skipped === 1 ? "it was" : "they were"} skipped.`}
+                        </>}
                     </p>
                     <div className="form-actions">
                         <button onClick={close}>Done</button>
                         <button className="ghost" onClick={restart}>
                             Import another
                         </button>
+                        {result.importId && (
+                            <button
+                                className="ghost danger-text"
+                                disabled={busy}
+                                onClick={async () => {
+                                    setBusy(true);
+                                    setError("");
+                                    try {
+                                        const r = await send(`/imports/${result.importId}`, null, "DELETE");
+                                        setResult({ undone: r.removed });
+                                    } catch (e) {
+                                        setError(e.message);
+                                    } finally {
+                                        setBusy(false);
+                                    }
+                                }}
+                            >
+                                Undo this import
+                            </button>
+                        )}
                     </div>
+                    {error && <p className="error">{error}</p>}
                 </>
             ) : !found ? (
                 <>

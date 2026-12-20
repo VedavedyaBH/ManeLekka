@@ -11,7 +11,7 @@ import * as category from "../controllers/categoryController.js";
 import * as link from "../controllers/linkController.js";
 import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
-import { importMany } from "../controllers/importController.js";
+import { importMany, removeImport } from "../controllers/importController.js";
 
 const r = Router();
 
@@ -35,6 +35,7 @@ r.patch("/orgs/:id/parent", org.moveHouse); // Super Owner
 r.patch("/orgs/:id", org.rename); // Super Owner or house owner
 r.delete("/orgs/:id", org.removeHouse); // Super Owner
 r.get("/orgs/:id", org.overview); // everything the Overview and Settings screens need
+r.get("/orgs/:id/trend", org.trend); // ?month=YYYY-MM&step=week|month|quarter
 r.get("/orgs/:id/report", org.report); // monthly and quarterly statement
 
 // People
@@ -61,6 +62,8 @@ r.patch("/accounts/:id", account.update);
 r.delete("/accounts/:id", account.remove);
 r.post("/txns", txn.create);
 r.post("/txns/import", importLimiter, importMany); // entries approved from a statement
+r.delete("/imports/:id", removeImport); // undo one statement import
+r.patch("/txns/:id", txn.edit); // category and description
 r.delete("/txns/:id", txn.remove);
 
 // App admins (ADMIN_EMAILS): invite requests

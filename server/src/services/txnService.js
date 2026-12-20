@@ -56,6 +56,45 @@ export async function createEntry(uid, body) {
     return { ok: true };
 }
 
+/**
+ * Changes an entry's date, account, category and description. Needs the same permission as deleting it, and
+ * the new account must be one the user may add this kind of entry to. The amount and direction stay.
+ */
+export async function editEntry(uid, id, body) {
+    const entry = await db.txn.findUnique({ where: { id } });
+    if (!entry) fail(404, "Entry not found");
+    let { orgs, orgId, roles } = await usableAccount(uid, entry.accountId);
+    const data = {};
+    if (body.accountId !== undefined && body.accountId !== entry.accountId) {
+        const target = await usableAccount(uid, body.accountId);
+        if (entry.direction === "in" && !hasRole(target.roles, target.orgId, ADMIN))
+            fail(403, "Only house owners can add income to that account");
+        if (entry.kind === "interhouse" && target.orgId === entry.counterOrgId)
+            fail(400, "That account belongs to the other house in this entry");
+        ({ orgs, orgId, roles } = target);
+        data.accountId = target.id;
+        // the category list belongs to the family, so check it again when the entry moves
+        if (body.category === undefined) body.category = entry.category;
+    }
+    if (body.note !== undefined) {
+        const note = String(body.note ?? "").replace(/\s+/g, " ").trim();
+        if (note.length > NOTE_MAX) fail(400, `Keep the description under ${NOTE_MAX} characters`);
+        data.note = note || null;
+    }
+    if (body.category !== undefined) {
+        const allowed = await categoriesFor(rootOf(orgs, orgId).id);
+        if (!allowed[entry.direction]?.includes(body.category)) fail(400, "Choose a category");
+        data.category = body.category;
+    }
+    if (body.date !== undefined) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date)) || isNaN(new Date(body.date))) fail(400, "Pick a date");
+        data.date = new Date(body.date);
+    }
+    if (!Object.keys(data).length) fail(400, "Nothing to change");
+    await db.txn.update({ where: { id }, data });
+    return { ok: true };
+}
+
 export async function removeEntry(uid, id) {
     const entry = await db.txn.findUnique({ where: { id } });
     if (!entry) fail(404, "Entry not found");

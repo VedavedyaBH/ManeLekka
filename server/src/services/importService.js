@@ -14,7 +14,8 @@ const KINDS = ["normal", "transfer"]; // between-houses entries are added by han
 
 /**
  * Adds the approved rows to one account. Rows already in the account (same date, amount and direction)
- * are skipped, so importing the same statement twice adds nothing. Returns {ok, added, skipped}.
+ * are skipped, so importing the same statement twice adds nothing. The new entries share one ImportBatch, so
+ * they show as imported and can be removed together. Returns {ok, added, skipped, importId}.
  */
 export async function importEntries(uid, body) {
     const { accountId, rows } = body ?? {};
@@ -60,9 +61,26 @@ export async function importEntries(uid, body) {
         return false;
     });
 
-    if (fresh.length)
-        await db.txn.createMany({
-            data: fresh.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null })),
+    if (!fresh.length) return { ok: true, added: 0, skipped: clean.length, importId: null };
+    const source = String(body.source ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null; // "HDFC Bank card statement"
+    const batch = await db.$transaction(async (tx) => {
+        const b = await tx.importBatch.create({ data: { accountId: account.id, userId: uid, source } });
+        await tx.txn.createMany({
+            data: fresh.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null, importId: b.id })),
         });
-    return { ok: true, added: fresh.length, skipped: clean.length - fresh.length };
+        return b;
+    });
+    return { ok: true, added: fresh.length, skipped: clean.length - fresh.length, importId: batch.id };
+}
+
+/** Removes everything one import added. Same permission as deleting an entry in that account. */
+export async function removeImport(uid, id) {
+    const batch = await db.importBatch.findUnique({ where: { id } });
+    if (!batch) fail(404, "That import is already gone");
+    await usableAccount(uid, batch.accountId);
+    const [{ count }] = await db.$transaction([
+        db.txn.deleteMany({ where: { importId: id } }),
+        db.importBatch.delete({ where: { id } }),
+    ]);
+    return { ok: true, removed: count };
 }

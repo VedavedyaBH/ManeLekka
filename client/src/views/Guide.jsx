@@ -204,12 +204,17 @@ export default function Guide({ ws }) {
                         In the form, pick <Ui>Own transfer</Ui> for money moved between your own accounts, and{" "}
                         <Ui>Between houses</Ui> for money one house sends another. Neither counts as spending.
                     </li>
-                    <li>Tap any entry in the list to see all its details. To delete it, choose <Ui>Delete</Ui> there.</li>
+                    <li>
+                        Tap any entry in the list to see all its details. Choose <Ui>Edit</Ui> there to change its date, account,
+                        category or description, or <Ui>Delete</Ui> to remove it.
+                    </li>
                     <li>
                         To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card
                         statement (HDFC, SBI, ICICI, Karnataka Bank and similar). It is read on your device; the file and its
                         password are never uploaded. Check the list, untick what you don't want, and add the rest. Paying the card
                         bill is marked as a transfer so it isn't counted twice, and entries already in the account are skipped.
+                        Imported entries carry an <Ui>Imported</Ui> tag. If a statement was read wrongly, choose{" "}
+                        <Ui>Undo this import</Ui> right away, or open any of its entries later and choose <Ui>Delete whole import</Ui>.
                     </li>
                 </ol>
             </section>
@@ -220,7 +225,7 @@ export default function Guide({ ws }) {
                 </h2>
                 <ol>
                     <li>
-                        <Ui>Overview</Ui> shows the month's revenue, expenses and net, a six-month trend, where the
+                        <Ui>Overview</Ui> shows the month's revenue, expenses and net, a trend (switch between <Ui>Weekly</Ui>, <Ui>Monthly</Ui> and <Ui>Quarterly</Ui>), where the
                         money went, and each person's contribution. Change the month at the top.
                     </li>
                     <li>

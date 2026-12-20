@@ -58,6 +58,19 @@ const MORE = [
     },
 ];
 
+// Statement import gets a card of its own above the two-card deck (the deck is built for two).
+const IMPORT = {
+    id: "import",
+    pill: "Bank statements",
+    title: "Import your bank and card statements",
+    text: "Pick a PDF passbook or credit card statement. ManeLekka reads it, writes each line as a plain sentence and suggests a category. You tick what to keep.",
+    points: [
+        ["Read on your device", "The PDF and its password never leave your phone or computer. Only the entries you approve are saved."],
+        ["HDFC, SBI, ICICI, Karnataka Bank", "Passbooks and card statements, with income, expenses and card bill payments told apart."],
+        ["Fix anything later", "Change an entry's date, account, category or description, or remove a whole import in one go."],
+    ],
+};
+
 const NUMBERS = [
     ["4", "roles, from Super Owner to viewer"],
     ["3", "sharing levels for every account"],
@@ -243,7 +256,7 @@ export default function Landing({ onSignIn }) {
                     <h2 className="lp-reveal">Built for every part of home money</h2>
                     <div className="lp-pill-row lp-reveal lp-d1">
                         <a href="#top">Quick add</a>
-                        {[BLOCKS[0], ...MORE, BLOCKS[1]].map((b) => (
+                        {[BLOCKS[0], IMPORT, ...MORE, BLOCKS[1]].map((b) => (
                             <a key={b.id} href={`#${b.id}`}>
                                 {b.pill}
                             </a>
@@ -271,6 +284,23 @@ export default function Landing({ onSignIn }) {
                     </div>
                 </section>
             ))}
+
+            <section className="lp-import">
+                <div className="lp-wrap">
+                    <article id={IMPORT.id} className="lp-card lp-reveal">
+                        <h2>{IMPORT.title}</h2>
+                        <p className="lp-sub">{IMPORT.text}</p>
+                        <ul className="lp-points">
+                            {IMPORT.points.map(([h, t]) => (
+                                <li key={h}>
+                                    <b>{h}</b>
+                                    <span>{t}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </article>
+                </div>
+            </section>
 
             <section className="lp-more">
                 <div className="lp-wrap lp-more-grid deck" ref={deck}>

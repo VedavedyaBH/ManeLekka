@@ -35,6 +35,9 @@ h1{font-size:1.5rem;letter-spacing:-.03em;margin:0}h2{font-size:.9rem;font-weigh
 .key .in::before{background:var(--in)}.key .out::before{background:var(--out)}
 .trend-card h2{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
 .trend-card .chart{height:240px;flex:none}
+.segmented{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;align-self:flex-start;margin:-.2rem 0 .4rem}
+.segmented button{min-height:30px;padding:.2rem .8rem;border:0;border-radius:999px;background:none;color:var(--dim);font-size:.82rem}
+.segmented button[aria-pressed=true]{background:var(--panel2,rgba(46,165,140,.16));color:var(--text)}
 .legend span{margin-right:.8rem}.legend span::before{content:'';margin:0 .3rem 0 0}.legend .in::before{background:var(--in)}.legend .out::before{background:var(--out)}
 .spend{display:grid;grid-template-columns:1fr auto;gap:0 .5rem;font-size:.75rem;margin:.3rem 0}
 .spend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -167,7 +170,7 @@ td.left,th.left{text-align:left}
 .modal-head h2{margin:0;font-size:1rem}
 .modal-x{width:34px;min-height:34px;padding:0;display:grid;place-items:center;border-radius:50%}
 .modal-body{padding:0 1.1rem 1rem}
-.modal-foot{display:flex;justify-content:flex-end;gap:.5rem;padding:.8rem 1.1rem;border-top:1px solid var(--line)}
+.modal-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;padding:.8rem 1.1rem;border-top:1px solid var(--line)}
 @keyframes fadein{from{opacity:0}}
 .entry-amount{margin:.2rem 0 .5rem;font-size:1.9rem;font-weight:600;color:var(--text);letter-spacing:-.02em}
 .entry-amount.in::first-letter{color:var(--in)}.entry-amount.out::first-letter{color:var(--out)}
@@ -266,6 +269,11 @@ td.left,th.left{text-align:left}
 .lp-foot{border-top:1px solid var(--line);padding:1.6rem 0;color:var(--dim);font-size:.9rem}
 .lp-foot-in{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem}
 .lp-more{padding:4.5rem 0;background:#fff}
+.lp-import{padding:4.5rem 0 0;background:#fff}
+.lp-import .lp-card{max-width:760px;margin:0 auto;text-align:center;scroll-margin-top:86px}
+.lp-import .lp-card h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}
+/* card headings in a deep teal (5.7:1 on white, 5.1:1 on the light teal card) */
+.lp-copy h2,.lp-card h2{color:#0b7462}
 .lp-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
 .lp-more .lp-card{max-width:none;margin:0;text-align:center;scroll-margin-top:86px}
 .lp-more .lp-card h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}
@@ -301,7 +309,7 @@ td.left,th.left{text-align:left}
 .lp-block{padding:1rem 0}.lp-block-in,.lp-alt .lp-block-in{gap:1.1rem}
 .lp-copy,.lp-more .lp-card,.lp-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:1.2rem 1.1rem;box-shadow:0 8px 24px rgba(13,40,36,.06)}
 .lp-points{gap:.6rem}.lp-points li{font-size:.92rem;padding:.85rem .9rem}
-.lp-more{padding:.6rem 0 1rem}.lp-more-grid{gap:1rem}
+.lp-import{padding:2rem 0 1rem}.lp-more{padding:.6rem 0 1rem}.lp-more-grid{gap:1rem}
 .lp-numbers{background:#fff;color:var(--ink);padding:1rem 0}
 .lp-num-row{gap:.7rem;row-gap:.7rem}
 .lp-num-row>div{border:1px solid var(--line);border-radius:14px;padding:.9rem .6rem;box-shadow:0 8px 24px rgba(13,40,36,.05)}
@@ -338,3 +346,6 @@ td.left,th.left{text-align:left}
 /* Invitations (app admins) */
 .invite{padding:.6rem 0;border-bottom:1px solid var(--line)}.invite:last-child{border:0}
 .invite .row{margin:0}.invite small{color:var(--dim)}.note{margin:.3rem 0;font-style:italic}
+
+.edit-entry{display:grid;gap:.8rem;margin-top:.6rem}.edit-entry label{display:grid;gap:.3rem;color:var(--dim);font-size:.82rem}
+.badge.imported{border-color:var(--sky);color:var(--sky);margin-left:.4rem;font-size:.68rem;vertical-align:1px}

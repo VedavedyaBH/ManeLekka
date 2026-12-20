@@ -40,6 +40,7 @@ model User {
   accounts    Account[]
   grants      Grant[]
   resetCodes  ResetCode[]
+  imports     ImportBatch[]
 }
 model Org {
   id       String       @id @default(uuid()) @db.Uuid
@@ -84,6 +85,7 @@ model Account {
   name    String
   sharing Sharing
   txns    Txn[]
+  imports ImportBatch[]
 }
 model Txn {
   id           String    @id @default(uuid()) @db.Uuid
@@ -97,7 +99,23 @@ model Txn {
   counterOrg   Org?      @relation(fields: [counterOrgId], references: [id])
   category     String?
   note         String?   // short description, e.g. "Vegetables from the market"
+  // set when the entry came from a statement import; removing the import removes its entries
+  importId     String?      @db.Uuid
+  import       ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
   @@index([accountId, date])
+  @@index([importId])
+}
+
+// One statement import: which account it went into, who did it, and when. The file itself is never stored.
+model ImportBatch {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    String?  // e.g. "HDFC Bank credit card statement"
+  createdAt DateTime @default(now())
+  txns      Txn[]
 }
 model Category {
   orgId     String    @db.Uuid
