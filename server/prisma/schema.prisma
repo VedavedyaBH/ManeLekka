@@ -96,6 +96,7 @@ model Txn {
   counterOrgId String?   @db.Uuid
   counterOrg   Org?      @relation(fields: [counterOrgId], references: [id])
   category     String?
+  note         String?   // short description, e.g. "Vegetables from the market"
   @@index([accountId, date])
 }
 model Category {

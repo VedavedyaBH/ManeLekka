@@ -83,10 +83,38 @@ function findCategory(text, names, direction) {
     return null;
 }
 
+const FILLER = new Set(["spent", "spend", "paid", "pay", "bought", "buy", "for", "on", "from", "to", "via", "using", "of",
+    "rupees", "rupee", "rs", "inr", "bucks", "received", "receive", "got", "earned", "earn", "credited", "debited",
+    "expense", "income", "today", "yesterday", "i", "k"]);
+const ARTICLES = new Set(["the", "a", "an", "my"]); // dropped only at the start: "the market" stays mid-phrase
+
+/**
+ * A short description from the sentence: what is left once the amount, the date, the account and
+ * filler words are taken out. "Spent 300 on vegetables at the market" -> "Vegetables at the market".
+ */
+function describe(text, accountWords) {
+    const rest = text
+        .replace(/\bday before yesterday\b/gi, " ")
+        .replace(/\b\d+\s+days?\s+ago\b/gi, " ")
+        .replace(new RegExp(`\\b\\d{1,2}\\s*(?:st|nd|rd|th)?\\s+(?:${MONTHS.join("|")})[a-z]*\\b`, "gi"), " ")
+        .replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, " ")
+        .replace(/(?:₹|\brs\.?|\binr\b)?\s*\d[\d,]*(?:\.\d+)?\s*k?\b/gi, " ")
+        .split(/\s+/)
+        .filter((w) => {
+            const bare = w.toLowerCase().replace(/[^a-z]/g, "");
+            return bare && !FILLER.has(bare) && !accountWords.includes(bare);
+        });
+    while (rest.length && ARTICLES.has(rest[0].toLowerCase())) rest.shift();
+    const phrase = rest
+        .join(" ")
+        .replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "");
+    return phrase ? phrase[0].toUpperCase() + phrase.slice(1) : "";
+}
+
 /**
  * Reads a quick-add sentence.
  * ctx: { categories: {in, out}, accounts: [{id, name, owner}], canIncome, lastAccountId, today }
- * Returns { amount, direction, category, categoryGuessed, accountId, date } or { error }.
+ * Returns { amount, direction, category, categoryGuessed, accountId, date, note } or { error }.
  */
 export function parseEntry(text, ctx) {
     text = String(text || "").trim();
@@ -118,5 +146,6 @@ export function parseEntry(text, ctx) {
         categoryGuessed: !category,
         accountId: account?.id,
         date: findDate(text, ctx.today || new Date()),
+        note: describe(text, named ? accountWords(named) : []),
     };
 }

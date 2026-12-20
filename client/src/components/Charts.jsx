@@ -1,7 +1,8 @@
 // Small hand-drawn SVG charts, so no chart library is needed.
-import { money, rupees, monthShort } from "../format.js";
+import { useLayoutEffect, useRef, useState } from "react";
+import { rupees, monthShort } from "../format.js";
 
-/** Colour key. `owner` = income bars are shown too. `full` = labelled version for the printed report. */
+/** Colour key. `owner` = the income line is shown too. `full` = labelled version for the printed report. */
 export const Legend = ({ owner, full }) =>
     full ? (
         <p className="legend">
@@ -9,64 +10,109 @@ export const Legend = ({ owner, full }) =>
             <span className="out">Expense</span>
         </p>
     ) : (
-        <span className="dots">
-            {owner && <i className="in" />}
-            <i className="out" />
+        <span className="key">
+            {owner && <i className="in">Income</i>}
+            <i className="out">Expense</i>
         </span>
     );
 
-/** Six months of bars. `owner` = draw income next to expenses; otherwise expenses only. */
+const compact = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    notation: "compact",
+    maximumFractionDigits: 1,
+});
+
+/** A round top for the y-axis: 1, 2, 2.5 or 5 times a power of ten. */
+function niceMax(v) {
+    if (!(v > 0)) return 1000;
+    const p = 10 ** Math.floor(Math.log10(v));
+    const f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+/** Width and height of an element, kept up to date as it resizes. */
+function useSize(ref) {
+    const [size, setSize] = useState({ w: 0, h: 0 });
+    useLayoutEffect(() => {
+        const watch = new ResizeObserver(([e]) =>
+            setSize({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }),
+        );
+        watch.observe(ref.current);
+        return () => watch.disconnect();
+    }, []);
+    return size;
+}
+
+/**
+ * Six months as a line chart: months along the x-axis, rupees up the y-axis, one line for expenses
+ * and, with `owner`, one for income. Hover (or tap) a month for its exact figures.
+ */
 export function Trend({ history, owner }) {
-    const max = Math.max(
-        1,
-        ...history.flatMap((h) => [h.costs, h.revenue || 0]),
-    );
-    const step = 120 / history.length,
-        H = 56;
-    const bw = owner ? step * 0.32 : step * 0.5;
+    const box = useRef(null);
+    const { w, h } = useSize(box);
+    const [hover, setHover] = useState(null);
+    const series = [
+        owner && { key: "revenue", cls: "in", name: "Income" },
+        { key: "costs", cls: "out", name: "Expense" },
+    ].filter(Boolean);
+    const top = niceMax(Math.max(0, ...history.flatMap((m) => series.map((s) => m[s.key] || 0))));
+    const pad = { l: 46, r: 12, t: 10, b: 22 };
+    const iw = Math.max(0, w - pad.l - pad.r);
+    const ih = Math.max(0, h - pad.t - pad.b);
+    const n = history.length;
+    const x = (i) => pad.l + (n < 2 ? iw / 2 : (i * iw) / (n - 1));
+    const y = (v) => pad.t + ih - ((v || 0) / top) * ih;
+    const pick = (e) => {
+        const left = e.clientX - box.current.getBoundingClientRect().left;
+        setHover(Math.min(n - 1, Math.max(0, Math.round(((left - pad.l) / (iw || 1)) * (n - 1)))));
+    };
+    const m = hover == null ? null : history[hover];
+    const summary = series
+        .map((s) => `${s.name}: ${history.map((h2) => `${monthShort(h2.month)} ${rupees(h2[s.key] || 0)}`).join(", ")}`)
+        .join(". ");
     return (
-        <svg
-            viewBox="0 0 120 70"
-            className="trend"
-            role="img"
-            aria-label="Spending over six months"
-        >
-            {history.map((h, i) => {
-                const x = i * step + step / 2;
-                const bars = owner
-                    ? [
-                          [h.revenue, "in", -bw],
-                          [h.costs, "out", 0],
-                      ]
-                    : [[h.costs, "out", -bw / 2]];
-                return (
-                    <g key={h.month}>
-                        {bars.map(([n, kind, dx]) => {
-                            const height = n ? Math.max((n * H) / max, 1) : 0;
-                            return (
-                                <rect
-                                    key={kind}
-                                    className={"bar " + kind}
-                                    x={x + dx}
-                                    y={H - height}
-                                    width={bw}
-                                    height={height}
-                                    rx="1.5"
-                                    style={{ animationDelay: i * 60 + "ms" }}
-                                >
-                                    <title>
-                                        {monthShort(h.month)}: {money(n)}
-                                    </title>
-                                </rect>
-                            );
-                        })}
-                        <text x={x} y="67" textAnchor="middle" className="lbl">
-                            {monthShort(h.month)}
+        <div className="chart" ref={box} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)}>
+            {w > 0 && h > 0 && (
+                <svg width={w} height={h} role="img" aria-label={`Six months. ${summary}`}>
+                    {[0, top / 2, top].map((v) => (
+                        <g key={v}>
+                            <line className="grid" x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} />
+                            <text className="lbl" x={pad.l - 6} y={y(v)} dy="0.32em" textAnchor="end">
+                                {compact.format(v)}
+                            </text>
+                        </g>
+                    ))}
+                    {history.map((h2, i) => (
+                        <text key={h2.month} className="lbl" x={x(i)} y={h - 5} textAnchor="middle">
+                            {monthShort(h2.month)}
                         </text>
-                    </g>
-                );
-            })}
-        </svg>
+                    ))}
+                    {m && <line className="cross" x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} />}
+                    {series.map((s) => (
+                        <g key={s.key} className={"series " + s.cls}>
+                            <path
+                                className="line"
+                                d={history.map((h2, i) => `${i ? "L" : "M"}${x(i)},${y(h2[s.key])}`).join(" ")}
+                            />
+                            {history.map((h2, i) => (
+                                <circle key={i} className="pt" cx={x(i)} cy={y(h2[s.key])} r={hover === i ? 5 : 4} />
+                            ))}
+                        </g>
+                    ))}
+                </svg>
+            )}
+            {m && (
+                <div className={"tip" + (hover > n / 2 ? " flip" : "")} style={{ left: x(hover) }}>
+                    <b>{monthShort(m.month)}</b>
+                    {series.map((s) => (
+                        <span key={s.key} className={s.cls}>
+                            {s.name} <b>{rupees(m[s.key] || 0)}</b>
+                        </span>
+                    ))}
+                </div>
+            )}
+        </div>
     );
 }
 

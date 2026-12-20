@@ -204,7 +204,7 @@ export default function Guide({ ws }) {
                         In the form, pick <Ui>Own transfer</Ui> for money moved between your own accounts, and{" "}
                         <Ui>Between houses</Ui> for money one house sends another. Neither counts as spending.
                     </li>
-                    <li>To delete an entry, use the ✕ at the end of its row.</li>
+                    <li>Tap any entry in the list to see all its details. To delete it, choose <Ui>Delete</Ui> there.</li>
                 </ol>
             </section>
 

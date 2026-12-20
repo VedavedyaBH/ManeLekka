@@ -32,7 +32,8 @@ export default function App() {
       <div>
         <div className="title">
           <h1>{ws.org?.name}</h1>
-          <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />
+          {/* the month only matters where figures are shown */}
+          {(view === 'Overview' || view === 'Report') && <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />}
         </div>
         <p className="error">{ws.error}</p>
         {/* key={ws.sel} resets the open "add entry" form when another org is selected */}

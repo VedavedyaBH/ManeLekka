@@ -61,7 +61,10 @@ export async function getOverview(uid, id, month) {
                 { account: { OR: [{ sharing: "shared" }, { ownerId: uid }] } },
             ],
         },
-        include: { account: true },
+        include: {
+            account: { include: { owner: true } },
+            counterOrg: { select: { name: true } },
+        },
         orderBy: { date: "desc" },
         take: 200,
     });
@@ -73,8 +76,13 @@ export async function getOverview(uid, id, month) {
             id: t.id,
             date: t.date.toISOString().slice(0, 10),
             account: t.account.name,
+            holder: t.account.owner ? label(t.account.owner) : "Joint", // whose account
+            house: orgs.find((o) => o.id === t.account.orgId)?.name,
             category: t.category,
+            note: t.note,
             direction: t.direction,
+            kind: t.kind, // normal | transfer | interhouse
+            otherHouse: t.counterOrg?.name ?? null,
             amount: Number(t.amount),
             canDelete:
                 isSuper ||
