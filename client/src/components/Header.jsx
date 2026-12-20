@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { logout } from "../api.js";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../pwa.js";
+import { getTheme, setTheme } from "../theme.js";
+
+const THEMES = [["dark", "Dark"], ["light", "Light"], ["system", "Device"]];
 
 // Tab icons (inline SVG, drawn with the text colour). On phones the tabs become a floating tray at the bottom
 // of the screen, iOS style, with the icon over a short label; on wider screens the icons are hidden.
@@ -14,12 +17,13 @@ const ICON = {
 const SHORT = { "Balance sheet": "Balance" };
 
 /** Top bar: the ManeLekka brand with the family group's name, the tabs, and a ☰ menu with the user's name, role,
- *  Getting started, Invitations (app admins only, kept out of the tabs so they fit on phones), Install app and Sign out. */
+ *  Getting started, Invitations (app admins only, kept out of the tabs so they fit on phones), the theme, Install app and Sign out. */
 export default function Header({ title, views, view, setView, me, role, admin }) {
     const [menu, setMenu] = useState(false);
     const [, refresh] = useState(0);
     useEffect(() => onInstallChange(() => refresh((n) => n + 1)), []);
     const [iosHelp, setIosHelp] = useState(false);
+    const [theme, pickTheme] = useState(getTheme);
     return (
         <header>
             <strong className="brand">
@@ -97,6 +101,24 @@ export default function Header({ title, views, view, setView, me, role, admin })
                                 Screen".
                             </small>
                         )}
+                        <div className="menu-theme">
+                            <span>Theme</span>
+                            <div className="segmented" role="group" aria-label="Theme">
+                                {THEMES.map(([value, name]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        aria-pressed={theme === value}
+                                        onClick={() => {
+                                            setTheme(value);
+                                            pickTheme(value);
+                                        }}
+                                    >
+                                        {name}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                         <button className="ghost" onClick={logout}>
                             Sign out
                         </button>
