@@ -163,7 +163,7 @@ export default function Landing({ onSignIn }) {
                         <a href="#request">Request an invite</a>
                     </nav>
                     <div className="lp-nav-actions">
-                        <button className="lp-btn lp-ghost" onClick={onSignIn}>
+                        <button className="lp-btn lp-ghost" onClick={() => onSignIn()}>
                             Sign in
                         </button>
                     </div>
@@ -182,7 +182,7 @@ export default function Landing({ onSignIn }) {
                         <a className="lp-btn" href="#request">
                             Request an invite
                         </a>
-                        <button className="lp-btn lp-ghost" onClick={onSignIn}>
+                        <button className="lp-btn lp-ghost" onClick={() => onSignIn()}>
                             Sign in
                         </button>
                     </p>
@@ -279,8 +279,8 @@ export default function Landing({ onSignIn }) {
                         )}
                         <p className="lp-small">
                             Already have a code?{" "}
-                            <button className="lp-link" onClick={onSignIn}>
-                                Sign in and create your account
+                            <button className="lp-link" onClick={() => onSignIn("register")}>
+                                Create your account
                             </button>
                         </p>
                     </div>

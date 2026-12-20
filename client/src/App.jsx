@@ -14,13 +14,14 @@ import Settings from './views/Settings.jsx';
 
 export default function App() {
   const [signedIn, setSignedIn] = useState(hasToken());
-  const [signingIn, setSigningIn] = useState(location.hash === '#signin');
+  // null = landing page; otherwise the auth screen to open: 'signin' | 'register' | 'forgot'
+  const [signingIn, setSigningIn] = useState(location.hash === '#signin' ? 'signin' : location.hash === '#register' ? 'register' : null);
   const ws = useWorkspace(signedIn);
 
   if (!signedIn)
     return signingIn
-      ? <AuthPage onDone={() => setSignedIn(true)} onBack={() => { setSigningIn(false); scrollTo(0, 0); }} />
-      : <Landing onSignIn={() => { setSigningIn(true); scrollTo(0, 0); }} />;
+      ? <AuthPage start={signingIn} onDone={() => setSignedIn(true)} onBack={() => { setSigningIn(null); scrollTo(0, 0); }} />
+      : <Landing onSignIn={(mode = 'signin') => { setSigningIn(mode); scrollTo(0, 0); }} />;
 
   const { data, view } = ws;
   return <>
