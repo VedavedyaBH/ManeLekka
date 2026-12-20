@@ -2,6 +2,7 @@
 import {
     ProfileSection,
     PasswordSection,
+    StatementsSection,
     RenameSection,
     CategoriesSection,
     AccountsSection,
@@ -19,6 +20,7 @@ export default function Settings({ ws }) {
         <>
             <ProfileSection ws={ws} />
             <PasswordSection />
+            <StatementsSection />
             {data.canManage && <RenameSection ws={ws} />}
             <CategoriesSection ws={ws} />
             <AccountsSection ws={ws} />

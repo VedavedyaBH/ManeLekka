@@ -60,3 +60,6 @@ export const sendInviteCode = ({ name, email, code, days }) =>
             'Open ManeLekka, choose "Sign in", then "Create an account", and enter it as the invite code.' +
             visit(),
     });
+
+/** A monthly or quarterly statement (built in statementMailService; every name in it is escaped there). */
+export const sendStatement = ({ to, subject, html, text }) => send({ to, subject, html, text });

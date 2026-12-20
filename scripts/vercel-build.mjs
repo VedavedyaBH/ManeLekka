@@ -59,6 +59,8 @@ writeFileSync(
                 { handle: "filesystem" },
                 { src: "/.*", dest: "/index.html" }, // the client has no router, but keep deep links working
             ],
+            // the statement emails: daily at 06:00 India time; the job sends only what is due (statementMailService)
+            crons: [{ path: "/api/cron/statements", schedule: "30 0 * * *" }],
         },
         null,
         2,

@@ -22,7 +22,8 @@ export default function ImportStatement({ ws, close }) {
     const [locked, setLocked] = useState(null); // {message} while the PDF needs its password
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [found, setFound] = useState(null); // {kind, bank}
+    const [found, setFound] = useState(null); // {kind, bank, closing}
+    const [useClosing, setUseClosing] = useState(true);
     const [rows, setRows] = useState([]);
     const [accountId, setAccountId] = useState("");
     const [result, setResult] = useState(null);
@@ -59,7 +60,8 @@ export default function ImportStatement({ ws, close }) {
             const st = readStatement(items);
             if (!st.rows.length)
                 throw new Error("No entries found in this file. It may be a scanned image, or a layout this reader doesn't know yet.");
-            setFound({ kind: st.kind, bank: st.bank });
+            setFound({ kind: st.kind, bank: st.bank, closing: st.closing });
+            setUseClosing(true);
             setRows(
                 st.rows.map((r, id) => {
                     // the family's own rules (Rules screen) come first, then the automatic guess
@@ -99,6 +101,8 @@ export default function ImportStatement({ ws, close }) {
         );
 
     const chosen = rows.filter((r) => r.pick);
+    const target = usable.find((a) => a.id === accountId);
+    const closing = found?.closing && target?.canSetBalance ? found.closing : null;
     const sum = (type) => chosen.filter((r) => r.type === type).reduce((s, r) => s + r.amount, 0);
 
     async function save() {
@@ -108,6 +112,7 @@ export default function ImportStatement({ ws, close }) {
             const reply = await send("/txns/import", {
                 accountId,
                 source: `${found.bank ?? "Bank"} ${found.kind === "card" ? "credit card statement" : "account statement"}`,
+                closing: closing && useClosing ? closing : undefined,
                 rows: chosen.map((r) => ({
                     date: r.date,
                     amount: r.amount,
@@ -146,6 +151,14 @@ export default function ImportStatement({ ws, close }) {
                         {result.skipped > 0 && ` ${result.skipped} ${result.skipped === 1 ? "was" : "were"} already there, so ${result.skipped === 1 ? "it was" : "they were"} skipped.`}
                         </>}
                     </p>
+                    {result.balance && result.undone === undefined && (
+                        <p className="dim">
+                            The account's balance now matches the statement: {money(result.balance.closing)} on {day(result.balance.date)}.
+                            {Math.abs(result.balance.closing - result.balance.was) >= 0.01
+                                ? ` Before this, the app had ${money(result.balance.was)} for that day, ${money(Math.abs(result.balance.closing - result.balance.was))} ${result.balance.closing > result.balance.was ? "less" : "more"} than the statement.`
+                                : " The entries recorded already added up to it."}
+                        </p>
+                    )}
                     <div className="form-actions">
                         <button onClick={close}>Done</button>
                         <button className="ghost" onClick={restart}>
@@ -252,6 +265,14 @@ export default function ImportStatement({ ws, close }) {
                             ))}
                         </select>
                     </label>
+                    {closing && (
+                        <label className="select-all import-closing">
+                            <input type="checkbox" checked={useClosing} onChange={(e) => setUseClosing(e.target.checked)} />
+                            <span>
+                                Set this account's balance from the statement: {money(closing.balance)} at the end of {day(closing.date)}
+                            </span>
+                        </label>
+                    )}
                     <label className="select-all">
                         <input
                             type="checkbox"

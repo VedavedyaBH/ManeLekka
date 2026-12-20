@@ -344,6 +344,15 @@ export function readStatement(items) {
         rows.push(row);
     }
 
+    // the closing balance: the running balance on the newest line (statements list oldest first or newest first)
+    let closing = null;
+    const withBalance = rows.filter((r) => r.balance != null);
+    if (kind === "bank" && withBalance.length) {
+        const newestFirst = rows[0].date > rows.at(-1).date;
+        const last = newestFirst ? withBalance[0] : withBalance.at(-1);
+        closing = { balance: Math.round(last.balance * 100) / 100, date: last.date };
+    }
+
     // card statements mark only credits (Cr); when this one does, an unmarked row is surely a purchase
     if (kind === "card" && rows.some((r) => r.mark === "cr")) for (const r of rows) if (!r.mark) r.sure = true;
     for (const r of rows) {
@@ -358,5 +367,5 @@ export function readStatement(items) {
                   (!!holder && ownName(r.description, holder));
         delete r.balance;
     }
-    return { kind, bank, rows, opening };
+    return { kind, bank, rows, opening, closing };
 }

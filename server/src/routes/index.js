@@ -13,6 +13,7 @@ import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
 import * as nw from "../controllers/netWorthController.js";
 import { importMany, removeImport } from "../controllers/importController.js";
+import * as statements from "../controllers/statementController.js";
 
 const r = Router();
 
@@ -22,12 +23,16 @@ r.post("/auth/login", authLimiter, auth.login);
 r.post("/auth/forgot", authLimiter, auth.forgot); // emails a reset code
 r.post("/auth/reset", authLimiter, auth.reset); // new password with an emailed or Super Owner code
 r.post("/invites", authLimiter, invite.request); // "Request an invite" on the landing page
+r.get("/cron/statements", statements.cron); // Vercel cron, daily; needs Authorization: Bearer CRON_SECRET
 
 // Everything below needs a valid login token
 r.use(requireAuth);
 
 r.patch("/me", user.renameSelf);
 r.patch("/me/password", authLimiter, user.changeOwnPassword);
+r.get("/me/statements", statements.getPref); // statements by email: monthly, quarterly, day, scope
+r.patch("/me/statements", statements.setPref);
+r.post("/me/statements/test", statements.test); // sends last month's and last quarter's now
 
 // Organisation tree and houses
 r.get("/tree", org.tree);

@@ -6,7 +6,7 @@
 // The figures come from the server (netWorthService); this screen only lays them out and edits the inputs.
 import Form from "../components/Form.jsx";
 import RowMenu from "../components/RowMenu.jsx";
-import { money, rupees } from "../format.js";
+import { day, money, rupees } from "../format.js";
 import { useEffect, useRef, useState } from "react";
 
 const TYPE = {
@@ -214,18 +214,22 @@ export default function BalanceSheet({ ws }) {
                     Cash and bank <span className="sheet-total">{money(sheet.cash)}</span>
                 </h2>
                 <p className="dim">
-                    Starting balances {rupees(sheet.accounts.reduce((s, a) => s + a.opening, 0))}, plus income{" "}
-                    {rupees(sheet.earned)}, minus expenses {rupees(sheet.spent)} recorded so far
-                    {sheet.holdings.some((h) => h.category) ? ", minus transfers into investments and loans" : ""}.
+                    What each account holds: the closing balance of its latest imported statement (or the starting balance you
+                    set), plus every entry since. Income {rupees(sheet.earned)} and expenses {rupees(sheet.spent)} recorded so far.
                 </p>
                 {sheet.accounts.map((a) => (
                     <div className="sheet-row" key={a.id}>
                         <div>
                             <b>{a.name}</b>
-                            <small>{a.owner} · starting balance, before its first entry here</small>
+                            <small>
+                                {a.owner} ·{" "}
+                                {a.statement
+                                    ? `matches its statement of ${day(a.statement)}, plus entries since`
+                                    : `starting balance ${rupees(a.opening)}, plus entries`}
+                            </small>
                         </div>
-                        <span className="sheet-amt">{money(a.opening)}</span>
-                        {a.canEdit && (
+                        <span className="sheet-amt">{money(a.balance)}</span>
+                        {a.canEdit && !a.statement && (
                             <Form
                                 toggle="Set"
                                 action="Save"

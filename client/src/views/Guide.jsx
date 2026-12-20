@@ -252,6 +252,17 @@ export default function Guide({ ws }) {
                         each payment under the right one.
                     </li>
                     <li>
+                        When you import a bank statement into your own (or a joint) account, tick Set this account's balance
+                        from the statement: the account then shows the statement's closing balance, plus anything you add
+                        after it. Undoing the import puts the balance back.
+                    </li>
+                    <li>
+                        <Ui>Statements by email</Ui> (Settings): your monthly statement, and the quarterly one in January,
+                        April, July and October, emailed on the day you choose (the 5th unless you change it). A Super Owner
+                        gets the whole family, a house owner their house (or only their own accounts), everyone else their
+                        own accounts. Send me one now sends last month's straight away.
+                    </li>
+                    <li>
                         <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when money goes
                         out, the description contains "paytm" and the amount is 5,000, file it under Investments. A rule can
                         look at the description, the amount, or both. The Super Owner adds and edits them; they apply to the

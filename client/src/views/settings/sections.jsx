@@ -1,6 +1,6 @@
 // One small component per card on the Settings screen. Settings.jsx decides which ones a user sees;
 // the server enforces the same rules, so hiding a card here is only for tidiness.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Form from "../../components/Form.jsx";
 import AccountRow from "../../components/AccountRow.jsx";
 import RowMenu from "../../components/RowMenu.jsx";
@@ -44,6 +44,71 @@ export const PasswordSection = () => {
                 ]}
             />
             {done && <p className="ok">{done}</p>}
+        </section>
+    );
+};
+
+const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
+
+/** Everyone: monthly and quarterly statements by email, on the day they choose. */
+export const StatementsSection = () => {
+    const [pref, setPref] = useState(null);
+    const [note, setNote] = useState("");
+    const [error, setError] = useState("");
+    const load = () => api("/me/statements").then(setPref, (e) => setError(e.message));
+    useEffect(() => {
+        load();
+    }, []);
+    if (!pref) return error ? <section className="card"><h2>Statements by email</h2><p className="error">{error}</p></section> : null;
+    const kinds = [pref.monthly && "monthly", pref.quarterly && "quarterly"].filter(Boolean);
+    const whose = pref.covers.length ? pref.covers.join(", ") : "your own accounts";
+    return (
+        <section className="card">
+            <h2>Statements by email</h2>
+            <p>
+                {kinds.length
+                    ? `Your ${kinds.join(" and ")} statement${kinds.length > 1 ? "s go" : " goes"} to ${pref.email} on the ${ordinal(pref.day)} of the month, covering ${whose}.`
+                    : "Off. Turn on monthly or quarterly statements to get them by email."}
+                {pref.quarterly && " Quarterly ones come in January, April, July and October."}
+            </p>
+            {!pref.ready && <p className="dim">Email is not set up on this server, so nothing is sent yet.</p>}
+            <Form
+                toggle="Change"
+                action="Save"
+                onSubmit={async (v) => {
+                    setNote("");
+                    await api("/me/statements", { monthly: v.monthly === "on", quarterly: v.quarterly === "on", day: Number(v.day), scope: v.scope ?? "" }, "PATCH");
+                    await load();
+                }}
+                fields={[
+                    ["monthly", "Monthly statement", [["on", "Monthly: on"], ["off", "Monthly: off"]], null, pref.monthly ? "on" : "off"],
+                    ["quarterly", "Quarterly statement", [["on", "Quarterly: on"], ["off", "Quarterly: off"]], null, pref.quarterly ? "on" : "off"],
+                    ["day", "Day of the month", Array.from({ length: 28 }, (_, i) => [String(i + 1), `On the ${ordinal(i + 1)}`]), null, String(pref.day)],
+                    ...(pref.canHouse
+                        ? [["scope", "Whose figures", [["", "The whole house"], ["mine", "Only my accounts"]], null, pref.scope === "mine" ? "mine" : ""]]
+                        : []),
+                ]}
+            />
+            {pref.ready && (
+                <button
+                    type="button"
+                    className="ghost"
+                    onClick={async () => {
+                        setNote("");
+                        setError("");
+                        try {
+                            const r = await api("/me/statements/test", {});
+                            setNote(`Sent last month's and last quarter's statement to ${r.email}.`);
+                        } catch (e) {
+                            setError(e.message);
+                        }
+                    }}
+                >
+                    Send me one now
+                </button>
+            )}
+            {note && <p className="ok">{note}</p>}
+            {error && <p className="error">{error}</p>}
         </section>
     );
 };
