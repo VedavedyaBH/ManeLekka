@@ -284,6 +284,37 @@ function Contributions({ data }) {
     );
 }
 
+/** Points new people to Getting started until they open it or dismiss this. */
+function GuideHint({ ws }) {
+    const [hidden, setHidden] = useState(() => !!localStorage.guideSeen);
+    if (hidden) return null;
+    const close = () => {
+        localStorage.guideSeen = "1";
+        setHidden(true);
+    };
+    return (
+        <section className="card hint">
+            <p>
+                <b>New to ManeLekka?</b> Getting started shows how to add houses and bank accounts, bring in family
+                members, and share with another family.
+            </p>
+            <p className="actions">
+                <button
+                    onClick={() => {
+                        close();
+                        ws.setView("Guide");
+                    }}
+                >
+                    Open Getting started
+                </button>{" "}
+                <button className="ghost" onClick={close}>
+                    Not now
+                </button>
+            </p>
+        </section>
+    );
+}
+
 export default function Overview({ ws }) {
     const { data, shared } = ws;
     const [adding, setAdding] = useState(""); // '', 'in' or 'out': which form is open
@@ -295,6 +326,7 @@ export default function Overview({ ws }) {
                     of this house.
                 </p>
             )}
+            <GuideHint ws={ws} />
             {data.canAdd && <QuickAdd ws={ws} />}
             <Tiles data={data} />
             {data.canAdd && (

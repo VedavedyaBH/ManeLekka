@@ -133,3 +133,21 @@ model ResetCode {
   user      User         @relation(fields: [userId], references: [id])
   @@id([userId, purpose])
 }
+enum InviteStatus {
+  pending  // waiting for an app admin
+  approved // a personal invite code was created and sent
+  rejected
+  used     // they registered with their code
+}
+// "Request an invite" from the landing page. One row per email; the personal code is stored as an HMAC.
+model InviteRequest {
+  id        String       @id @default(uuid()) @db.Uuid
+  email     String       @unique
+  name      String
+  message   String?
+  status    InviteStatus @default(pending)
+  codeHash  String?
+  expiresAt DateTime?
+  createdAt DateTime     @default(now())
+  decidedAt DateTime?
+}

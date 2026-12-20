@@ -1,23 +1,32 @@
-// App shell: shows the sign-in page, or the header, organisation tree and the selected view.
+// App shell: signed out, the landing page (or the sign-in page); signed in, the header, organisation
+// tree and the selected view.
 import { useState } from 'react';
 import { hasToken } from './api.js';
-import { useWorkspace } from './hooks/useWorkspace.js';
+import { useWorkspace, VIEWS } from './hooks/useWorkspace.js';
 import Header from './components/Header.jsx';
 import Tree from './components/Tree.jsx';
 import AuthPage from './views/AuthPage.jsx';
+import Landing from './views/Landing.jsx';
+import Invitations from './views/Invitations.jsx';
+import Guide from './views/Guide.jsx';
 import Overview from './views/Overview.jsx';
 import ReportView from './views/ReportView.jsx';
 import Settings from './views/Settings.jsx';
 
 export default function App() {
   const [signedIn, setSignedIn] = useState(hasToken());
+  // null = landing page; otherwise the auth screen to open: 'signin' | 'register' | 'forgot'
+  const [signingIn, setSigningIn] = useState(location.hash === '#signin' ? 'signin' : location.hash === '#register' ? 'register' : null);
   const ws = useWorkspace(signedIn);
 
-  if (!signedIn) return <AuthPage onDone={() => setSignedIn(true)} />;
+  if (!signedIn)
+    return signingIn
+      ? <AuthPage start={signingIn} onDone={() => setSignedIn(true)} onBack={() => { setSigningIn(null); scrollTo(0, 0); }} />
+      : <Landing onSignIn={(mode = 'signin') => { setSigningIn(mode); scrollTo(0, 0); }} />;
 
   const { data, view } = ws;
   return <>
-    <Header title={data?.project} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
+    <Header title={data?.project} views={data?.appAdmin ? [...VIEWS, 'Invitations'] : VIEWS} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
     <main className="app">
       <nav><h2>Organisation</h2><Tree orgs={ws.orgs} sel={ws.sel} pick={ws.setSel} /></nav>
       <div>
@@ -30,6 +39,8 @@ export default function App() {
         {view === 'Overview' && data && <Overview key={ws.sel} ws={ws} />}
         {view === 'Report' && <ReportView ws={ws} />}
         {view === 'Settings' && data && <Settings ws={ws} />}
+        {view === 'Invitations' && <Invitations ws={ws} />}
+        {view === 'Guide' && <Guide ws={ws} />}
       </div>
     </main>
   </>;

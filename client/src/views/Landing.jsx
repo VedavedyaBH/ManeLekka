@@ -1,0 +1,301 @@
+// The page visitors see before signing in: what ManeLekka does, short clips of it in use
+// (each shown on a desktop browser and a phone), and a form to request an invite.
+// Clips live in public/media as <name>-desktop.mp4 and <name>-phone.mp4, recorded from the real app.
+import { useEffect, useRef, useState } from "react";
+import Form from "../components/Form.jsx";
+import { api } from "../api.js";
+
+const HERO = "quick-add";
+
+const BLOCKS = [
+    {
+        id: "overview",
+        pill: "Overview",
+        title: "See where the money went",
+        text: "Income, expenses and net for the month, for one house or the whole family.",
+        points: [
+            ["Six-month trend", "Spot the expensive months at a glance."],
+            ["Spending by category", "Groceries, rent, school fees, and the rest."],
+            ["Every entry listed", "Filter by month and see who spent what."],
+        ],
+    },
+    {
+        id: "roles",
+        pill: "Privacy",
+        title: "Everyone sees only their part",
+        text: "A house owner sees their houses. Members see the house's expenses. Private accounts stay private.",
+        points: [
+            ["Private, summary or shared", "Choose what others see for each account."],
+            ["Family name, not family details", "House owners see where they belong, not everything in it."],
+            ["Share totals with another family", "Revenue, costs or net, only what you pick."],
+        ],
+    },
+];
+
+// Shown as text cards, without clips, to keep the page light.
+const MORE = [
+    {
+        id: "houses",
+        pill: "Houses and people",
+        title: "Run your family like a company group",
+        text: "Your family is the group. Add houses under it, add people to each house, and give every person a role.",
+        points: [
+            ["Houses inside houses", "Main house, farm house, a flat in the city."],
+            ["Roles that make sense", "Super Owner, house owner, member and viewer."],
+            ["Bank accounts per house", "Personal or joint, each with its own sharing."],
+        ],
+    },
+    {
+        id: "report",
+        pill: "Statements",
+        title: "Statements for the month and the quarter",
+        text: "A clean statement, category by category, with each person's contribution.",
+        points: [
+            ["Month and quarter", "Side by side, with the change from last month."],
+            ["Who contributed", "Income and expenses split by person."],
+            ["Print or save as PDF", "Ready for the family meeting."],
+        ],
+    },
+];
+
+const NUMBERS = [
+    ["4", "roles, from Super Owner to viewer"],
+    ["3", "sharing levels for every account"],
+    ["1 line", "to add an expense"],
+    ["0", "ads, ever"],
+];
+
+/** A looping, muted clip. Plays only while on screen, to save data and battery. */
+function Clip({ src, poster, label }) {
+    const ref = useRef(null);
+    useEffect(() => {
+        const video = ref.current;
+        const watch = new IntersectionObserver(
+            ([e]) => (e.isIntersecting ? video.play().catch(() => {}) : video.pause()),
+            { threshold: 0.25 },
+        );
+        watch.observe(video);
+        return () => watch.disconnect();
+    }, []);
+    return <video ref={ref} src={src} poster={poster} muted loop playsInline preload="metadata" aria-label={label} />;
+}
+
+/** The desktop clip in a browser window, with the phone clip overlapping its corner. */
+function Showcase({ name, title }) {
+    return (
+        <div className="lp-show lp-reveal lp-reveal-show">
+            <div className="lp-browser">
+                <div className="lp-browser-bar">
+                    <i />
+                    <i />
+                    <i />
+                    <span>manelekka</span>
+                </div>
+                <Clip src={`/media/${name}-desktop.mp4`} poster={`/media/${name}-desktop.jpg`} label={`${title}, on a computer`} />
+            </div>
+            <div className="lp-phone">
+                <Clip src={`/media/${name}-phone.mp4`} poster={`/media/${name}-phone.jpg`} label={`${title}, on a phone`} />
+            </div>
+        </div>
+    );
+}
+
+/**
+ * Section animations: elements marked .lp-reveal fade and slide in when they scroll into view.
+ * In-page links scroll smoothly and replay the target section's animation.
+ * Nothing moves for people who ask their device for reduced motion (see styles.css).
+ */
+function useReveal(root) {
+    useEffect(() => {
+        const items = [...root.current.querySelectorAll(".lp-reveal")];
+        if (!("IntersectionObserver" in window)) return items.forEach((el) => el.classList.add("in"));
+        const watch = new IntersectionObserver(
+            (entries) =>
+                entries.forEach((e) => {
+                    if (e.isIntersecting) {
+                        e.target.classList.add("in");
+                        watch.unobserve(e.target);
+                    }
+                }),
+            { threshold: 0.15, rootMargin: "0px 0px -40px 0px" },
+        );
+        items.forEach((el) => watch.observe(el));
+        const jump = (event) => {
+            const link = event.target.closest('a[href^="#"]');
+            const target = link && root.current.querySelector(link.getAttribute("href"));
+            if (!target) return;
+            event.preventDefault();
+            const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+            target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+            history.replaceState(null, "", link.getAttribute("href"));
+            if (!smooth) return;
+            // replay the section's entrance once the scroll has mostly arrived
+            const parts = target.matches(".lp-reveal") ? [target] : [...target.querySelectorAll(".lp-reveal")];
+            setTimeout(() => {
+                parts.forEach((el) => el.classList.remove("in"));
+                void target.offsetWidth; // restart the transition
+                parts.forEach((el) => el.classList.add("in"));
+            }, 350);
+        };
+        root.current.addEventListener("click", jump);
+        const node = root.current;
+        return () => {
+            watch.disconnect();
+            node.removeEventListener("click", jump);
+        };
+    }, []);
+}
+
+export default function Landing({ onSignIn }) {
+    const [sent, setSent] = useState("");
+    const root = useRef(null);
+    useReveal(root);
+    return (
+        <div className="lp" ref={root}>
+            <header className="lp-nav">
+                <div className="lp-wrap lp-nav-in">
+                    <a className="lp-logo" href="#top">
+                        <img src="/favicon.svg" alt="" width="26" height="26" />
+                        ManeLekka
+                    </a>
+                    <nav className="lp-links">
+                        <a href="#how">How it works</a>
+                        <a href="#request">Request an invite</a>
+                    </nav>
+                    <div className="lp-nav-actions">
+                        <button className="lp-btn lp-ghost" onClick={() => onSignIn()}>
+                            Sign in
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <section className="lp-hero" id="top">
+                <div className="lp-wrap">
+                    <p className="lp-eyebrow">ManeLekka</p>
+                    <h1 className="lp-reveal">Household money, run like a company.</h1>
+                    <p className="lp-sub lp-reveal lp-d1">
+                        Income and expenses across houses, people and bank accounts, with the right view for
+                        everyone in the family.
+                    </p>
+                    <p className="lp-ctas lp-reveal lp-d2">
+                        <a className="lp-btn" href="#request">
+                            Request an invite
+                        </a>
+                        <button className="lp-btn lp-ghost" onClick={() => onSignIn()}>
+                            Sign in
+                        </button>
+                    </p>
+                    <Showcase name={HERO} title="Adding an expense in one line" />
+                    <p className="lp-caption">Type "Spent 300 on food". ManeLekka fills in the rest.</p>
+                </div>
+            </section>
+
+            <section className="lp-pills" id="how">
+                <div className="lp-wrap">
+                    <h2 className="lp-reveal">Built for every part of home money</h2>
+                    <div className="lp-pill-row lp-reveal lp-d1">
+                        <a href="#top">Quick add</a>
+                        {[BLOCKS[0], ...MORE, BLOCKS[1]].map((b) => (
+                            <a key={b.id} href={`#${b.id}`}>
+                                {b.pill}
+                            </a>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {BLOCKS.map((b, i) => (
+                <section key={b.id} id={b.id} className={i % 2 ? "lp-block lp-alt" : "lp-block"}>
+                    <div className="lp-wrap lp-block-in">
+                        <div className="lp-copy lp-reveal">
+                            <h2>{b.title}</h2>
+                            <p className="lp-sub">{b.text}</p>
+                            <ul className="lp-points">
+                                {b.points.map(([h, t]) => (
+                                    <li key={h}>
+                                        <b>{h}</b>
+                                        <span>{t}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <Showcase name={b.id} title={b.title} />
+                    </div>
+                </section>
+            ))}
+
+            <section className="lp-more">
+                <div className="lp-wrap lp-more-grid">
+                    {MORE.map((b, i) => (
+                        <article key={b.id} id={b.id} className={`lp-card lp-reveal lp-d${i}`}>
+                            <h2>{b.title}</h2>
+                            <p className="lp-sub">{b.text}</p>
+                            <ul className="lp-points">
+                                {b.points.map(([h, t]) => (
+                                    <li key={h}>
+                                        <b>{h}</b>
+                                        <span>{t}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </article>
+                    ))}
+                </div>
+            </section>
+
+            <section className="lp-numbers">
+                <div className="lp-wrap lp-num-row">
+                    {NUMBERS.map(([n, t], i) => (
+                        <div key={t} className={`lp-reveal lp-d${i}`}>
+                            <strong>{n}</strong>
+                            <span>{t}</span>
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            <section className="lp-request" id="request">
+                <div className="lp-wrap">
+                    <div className="lp-card lp-reveal">
+                        <h2>Request an invite</h2>
+                        <p className="lp-sub">
+                            ManeLekka is invite only. Tell us who you are. If your request is approved, you'll get
+                            a personal invite code by email.
+                        </p>
+                        {sent ? (
+                            <p className="lp-done">{sent}</p>
+                        ) : (
+                            <Form
+                                action="Request an invite"
+                                onSubmit={async (v) => setSent((await api("/invites", v)).message)}
+                                fields={[
+                                    ["name", "Your name"],
+                                    ["email", "Email", null, "email"],
+                                    ["message", "A note (optional): who you are, how you'll use it"],
+                                    ["website", "Leave this empty", null, "hidden"],
+                                ]}
+                            />
+                        )}
+                        <p className="lp-small">
+                            Already have a code?{" "}
+                            <button className="lp-link" onClick={() => onSignIn("register")}>
+                                Create your account
+                            </button>
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <footer className="lp-foot">
+                <div className="lp-wrap lp-foot-in">
+                    <span className="lp-logo">
+                        <img src="/favicon.svg" alt="" width="20" height="20" />
+                        ManeLekka
+                    </span>
+                    <span>Household accounts, run like a company group.</span>
+                </div>
+            </footer>
+        </div>
+    );
+}

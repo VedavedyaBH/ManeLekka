@@ -10,6 +10,7 @@ import * as txn from "../controllers/txnController.js";
 import * as category from "../controllers/categoryController.js";
 import * as link from "../controllers/linkController.js";
 import * as grant from "../controllers/grantController.js";
+import * as invite from "../controllers/inviteController.js";
 import { importStatement } from "../controllers/importController.js";
 
 const r = Router();
@@ -19,6 +20,7 @@ r.post("/auth/register", authLimiter, auth.register);
 r.post("/auth/login", authLimiter, auth.login);
 r.post("/auth/forgot", authLimiter, auth.forgot); // emails a reset code
 r.post("/auth/reset", authLimiter, auth.reset); // new password with an emailed or Super Owner code
+r.post("/invites", authLimiter, invite.request); // "Request an invite" on the landing page
 
 // Everything below needs a valid login token
 r.use(requireAuth);
@@ -59,6 +61,11 @@ r.patch("/accounts/:id", account.update);
 r.delete("/accounts/:id", account.remove);
 r.post("/txns", txn.create);
 r.delete("/txns/:id", txn.remove);
+
+// App admins (ADMIN_EMAILS): invite requests
+r.get("/admin/invites", invite.list);
+r.post("/admin/invites/:id/approve", invite.approve);
+r.post("/admin/invites/:id/reject", invite.reject);
 
 r.post("/import", importStatement); // placeholder
 

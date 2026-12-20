@@ -1,89 +1,158 @@
+// Sign in, create an account, or reset a forgotten password: one screen at a time, in the
+// landing page's light style. Registering needs an invite code (the shared one, or a personal
+// code from an approved invite request) and creates the user's own family group.
 import { useState } from "react";
 import Form from "../components/Form.jsx";
 import { api, saveToken } from "../api.js";
 
-/**
- * Sign in or register (registering needs the invite code and creates the user's own family group),
- * or reset a forgotten password with an emailed code or a one-time code from the Super Owner.
- */
-export default function AuthPage({ onDone }) {
-    const [forgot, setForgot] = useState(false);
+const SCREENS = {
+    signin: { title: "Welcome back", sub: "Sign in to your family's accounts." },
+    register: { title: "Create your account", sub: "You'll need the invite code you were sent." },
+    forgot: { title: "Reset your password", sub: "We'll email you a 6-digit code that works for 10 minutes." },
+    reset: {
+        title: "Set a new password",
+        sub: "Enter the code from the email, or a reset code your Super Owner gave you.",
+    },
+};
+
+/** start: which screen to open first ("signin" | "register" | "forgot"). */
+export default function AuthPage({ start = "signin", onDone, onBack }) {
+    const [screen, setScreen] = useState(start);
     const [sent, setSent] = useState("");
+    const go = (next) => () => {
+        setSent("");
+        setScreen(next);
+    };
     const enter = (path) => async (values) => {
         saveToken((await api("/auth/" + path, values)).token);
         onDone();
     };
-    const brand = (
-        <h1 className="brand">
-            <img src="/favicon.svg" alt="" width="32" height="32" />
-            ManeLekka
-        </h1>
-    );
-
-    if (forgot)
-        return (
-            <main className="auth">
-                <section className="card">
-                    {brand}
-                    <h2>Forgot your password?</h2>
-                    <p>We'll email you a 6-digit code that works for 10 minutes.</p>
-                    <Form
-                        action="Email me a code"
-                        onSubmit={async (v) =>
-                            setSent((await api("/auth/forgot", v)).message)
-                        }
-                        fields={[["email", "Email"]]}
-                    />
-                    {sent && <p className="ok">{sent}</p>}
-                    <h2>Set a new password</h2>
-                    <p>
-                        Use the code from the email, or a reset code your Super
-                        Owner gave you.
-                    </p>
-                    <Form
-                        action="Save and sign in"
-                        onSubmit={enter("reset")}
-                        fields={[
-                            ["email", "Email"],
-                            ["code", "Code"],
-                            ["password", "New password (10+ characters)", null, "password"],
-                        ]}
-                    />
-                    <button className="ghost" onClick={() => setForgot(false)}>
-                        Back to sign in
-                    </button>
-                </section>
-            </main>
-        );
+    const requestInvite = () => {
+        onBack();
+        setTimeout(() => document.querySelector("#request")?.scrollIntoView({ behavior: "smooth" }), 60);
+    };
+    const { title, sub } = SCREENS[screen];
 
     return (
-        <main className="auth">
-            <section className="card">
-                {brand}
-                <h2>Sign in</h2>
-                <Form
-                    action="Sign in"
-                    onSubmit={enter("login")}
-                    fields={[
-                        ["email", "Email"],
-                        ["password", "Password", null, "password"],
-                    ]}
-                />
-                <button className="ghost" onClick={() => setForgot(true)}>
-                    Forgot password?
-                </button>
-                <h2>Create an account</h2>
-                <Form
-                    action="Register"
-                    onSubmit={enter("register")}
-                    fields={[
-                        ["email", "Email"],
-                        ["password", "Password", null, "password"],
-                        ["name", "Username"],
-                        ["code", "Invite code"],
-                    ]}
-                />
-            </section>
-        </main>
+        <div className="lp lp-auth">
+            <header className="lp-nav">
+                <div className="lp-wrap lp-nav-in">
+                    <button className="lp-logo lp-plain" onClick={onBack}>
+                        <img src="/favicon.svg" alt="" width="26" height="26" />
+                        ManeLekka
+                    </button>
+                    <button className="lp-btn lp-ghost" onClick={onBack}>
+                        Back to home
+                    </button>
+                </div>
+            </header>
+
+            <main className="lp-auth-main">
+                <section className="lp-auth-card" key={screen}>
+                    <h1>{title}</h1>
+                    <p className="lp-sub">{sub}</p>
+
+                    {screen === "signin" && (
+                        <>
+                            <Form
+                                action="Sign in"
+                                onSubmit={enter("login")}
+                                fields={[
+                                    ["email", "Email", null, "email"],
+                                    ["password", "Password", null, "password"],
+                                ]}
+                            />
+                            <p className="lp-auth-row">
+                                <button className="lp-link" onClick={go("forgot")}>
+                                    Forgot password?
+                                </button>
+                            </p>
+                            <p className="lp-auth-switch">
+                                New to ManeLekka?{" "}
+                                <button className="lp-link" onClick={go("register")}>
+                                    Create an account
+                                </button>
+                            </p>
+                        </>
+                    )}
+
+                    {screen === "register" && (
+                        <>
+                            <Form
+                                action="Create account"
+                                onSubmit={enter("register")}
+                                fields={[
+                                    ["name", "Your name"],
+                                    ["email", "Email", null, "email"],
+                                    ["password", "Password (10+ characters)", null, "password"],
+                                    ["code", "Invite code"],
+                                ]}
+                            />
+                            <p className="lp-auth-row">
+                                No invite code?{" "}
+                                <button className="lp-link" onClick={requestInvite}>
+                                    Request an invite
+                                </button>
+                            </p>
+                            <p className="lp-auth-switch">
+                                Already have an account?{" "}
+                                <button className="lp-link" onClick={go("signin")}>
+                                    Sign in
+                                </button>
+                            </p>
+                        </>
+                    )}
+
+                    {screen === "forgot" && (
+                        <>
+                            {sent ? (
+                                <p className="lp-done">{sent}</p>
+                            ) : (
+                                <Form
+                                    action="Email me a code"
+                                    onSubmit={async (v) => setSent((await api("/auth/forgot", v)).message)}
+                                    fields={[["email", "Email", null, "email"]]}
+                                />
+                            )}
+                            <p className="lp-auth-row">
+                                <button className="lp-link" onClick={go("reset")}>
+                                    {sent ? "I have the code" : "I already have a code"}
+                                </button>
+                            </p>
+                            <p className="lp-auth-switch">
+                                Remembered it?{" "}
+                                <button className="lp-link" onClick={go("signin")}>
+                                    Sign in
+                                </button>
+                            </p>
+                        </>
+                    )}
+
+                    {screen === "reset" && (
+                        <>
+                            <Form
+                                action="Save and sign in"
+                                onSubmit={enter("reset")}
+                                fields={[
+                                    ["email", "Email", null, "email"],
+                                    ["code", "Code"],
+                                    ["password", "New password (10+ characters)", null, "password"],
+                                ]}
+                            />
+                            <p className="lp-auth-row">
+                                <button className="lp-link" onClick={go("forgot")}>
+                                    Email me a new code
+                                </button>
+                            </p>
+                            <p className="lp-auth-switch">
+                                <button className="lp-link" onClick={go("signin")}>
+                                    Back to sign in
+                                </button>
+                            </p>
+                        </>
+                    )}
+                </section>
+            </main>
+        </div>
     );
 }
