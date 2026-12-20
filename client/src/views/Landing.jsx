@@ -84,7 +84,7 @@ const BALANCE = {
     ],
 };
 
-// Open sections (no card): heading and text on the left, the points in columns beside them.
+// Open sections (no card): heading and text beside the points, on alternate sides (lp-flip).
 const WIDE = [IMPORT, BALANCE];
 
 const NUMBERS = [
@@ -301,8 +301,8 @@ export default function Landing({ onSignIn }) {
                 </section>
             ))}
 
-            {WIDE.map((c) => (
-                <section key={c.id} id={c.id} className="lp-feature">
+            {WIDE.map((c, i) => (
+                <section key={c.id} id={c.id} className={i % 2 ? "lp-feature lp-flip" : "lp-feature"}>
                     <div className="lp-wrap lp-feature-in lp-reveal">
                         <div>
                             <h2>{c.title}</h2>
