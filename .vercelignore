@@ -1,0 +1,8 @@
+# Never upload local secrets or build leftovers; Vercel installs and builds from source.
+.env
+.env.*
+!.env.example
+node_modules
+dist
+generated
+.vercel
