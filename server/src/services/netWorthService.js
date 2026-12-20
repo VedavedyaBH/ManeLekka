@@ -14,7 +14,7 @@ import { fail } from "../errors.js";
 import { below, rootOf } from "../utils/tree.js";
 import { label } from "../utils/labels.js";
 import { need, seesAll, hasRole, ADMIN, WRITE } from "./accessService.js";
-import { totals, visibleTo } from "./reportService.js";
+import { totals, visibleTo, linkedCategories, forgetLinked } from "./reportService.js";
 import { categoriesFor } from "./categoryService.js";
 
 const EVER = new Date("1900-01-01");
@@ -36,10 +36,21 @@ export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = nu
         where: { orgId: { in: ids }, ownerId: mine ? uid : null },
         orderBy: { createdAt: "asc" },
     });
-    let movedFromCash = 0; // transfers into holdings, which the totals leave out
+    // The totals leave out every entry in a category linked to an investment or a loan (and all transfers), so the
+    // cash those entries moved is worked out here, once per category, across all the accounts in view.
+    const linked = await linkedCategories(ids[0]);
+    let movedFromCash = 0;
+    if (linked.length) {
+        const rows = await db.txn.groupBy({
+            by: ["direction"],
+            _sum: { amount: true },
+            where: { category: { in: linked }, date: { lt: until }, kind: { in: ["normal", "transfer"] }, account: accountsHere(ids) },
+        });
+        for (const r of rows) movedFromCash += (r.direction === "out" ? 1 : -1) * Number(r._sum.amount || 0);
+    }
     const holdings = await Promise.all(
         holdingRows.map(async (h) => {
-            let out = 0, inn = 0, transfers = 0;
+            let out = 0, inn = 0;
             if (h.category) {
                 const scope = below(orgs, h.orgId).filter((x) => ids.includes(x));
                 const rows = await db.txn.groupBy({
@@ -56,10 +67,8 @@ export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = nu
                     const v = Number(r._sum.amount || 0);
                     if (r.direction === "out") out += v;
                     else inn += v;
-                    if (r.kind === "transfer") transfers += r.direction === "out" ? v : -v;
                 }
             }
-            movedFromCash += transfers;
             const value = Number(h.opening) + (h.type === "asset" ? out - inn : inn - out);
             return {
                 id: h.id,
@@ -128,11 +137,18 @@ const amount = (v, what, allowNegative = false) => {
     return round(n);
 };
 
-async function checkHolding(orgs, orgId, body) {
+async function checkHolding(orgs, orgId, body, ownerId, selfId = null) {
     const name = String(body.name ?? "").replace(/\s+/g, " ").trim();
     if (!name || name.length > 60) fail(400, "Enter a name (up to 60 characters)");
     const category = body.category ? String(body.category) : null;
     if (category && !(await categoriesFor(rootOf(orgs, orgId).id)).out.includes(category)) fail(400, "Choose a category");
+    // one investment or loan per category (per balance sheet), or the same entries would count twice
+    if (category) {
+        const other = await db.holding.findFirst({
+            where: { orgId: { in: below(orgs, rootOf(orgs, orgId).id) }, ownerId, category, ...(selfId ? { id: { not: selfId } } : {}) },
+        });
+        if (other) fail(400, `${category} is already linked to ${other.name}. Add a category for each investment or loan in Settings.`);
+    }
     return { name, category, opening: amount(body.opening, body.type === "liability" ? "the amount owed" : "the current value") };
 }
 
@@ -142,7 +158,8 @@ export async function addHolding(uid, orgId, body) {
     const { orgs } = await need(uid, orgId, mine ? WRITE : ADMIN);
     if (!["asset", "liability"].includes(body.type)) fail(400, "Choose investment or loan");
     if ((await db.holding.count({ where: { orgId } })) >= 100) fail(400, "A house can have up to 100 of these");
-    await db.holding.create({ data: { orgId, type: body.type, ownerId: mine ? uid : null, ...(await checkHolding(orgs, orgId, body)) } });
+    await db.holding.create({ data: { orgId, type: body.type, ownerId: mine ? uid : null, ...(await checkHolding(orgs, orgId, body, mine ? uid : null)) } });
+    forgetLinked();
     return { ok: true };
 }
 
@@ -151,7 +168,8 @@ export async function updateHolding(uid, id, body) {
     const h = await db.holding.findUnique({ where: { id } });
     if (!h) fail(404, "Not found");
     const { orgs } = await canChange(uid, h);
-    await db.holding.update({ where: { id }, data: await checkHolding(orgs, h.orgId, { ...body, type: h.type }) });
+    await db.holding.update({ where: { id }, data: await checkHolding(orgs, h.orgId, { ...body, type: h.type }, h.ownerId, h.id) });
+    forgetLinked();
     return { ok: true };
 }
 
@@ -160,5 +178,6 @@ export async function removeHolding(uid, id) {
     if (!h) fail(404, "Not found");
     await canChange(uid, h);
     await db.holding.delete({ where: { id } });
+    forgetLinked();
     return { ok: true };
 }

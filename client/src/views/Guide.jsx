@@ -239,14 +239,17 @@ export default function Guide({ ws }) {
                     </li>
                     <li>
                         <Ui>Balance sheet</Ui> shows net assets (book value): cash and bank, plus investments, minus
-                        borrowings. Everyone with an account sees their own; only owners see the whole house's. The Report
+                        borrowings. Link each investment or loan to its own category: anything filed under that category moves
+                        money between cash and the investment or loan, and is not counted as income or expense (those entries
+                        carry a Balance sheet tag). Everyone with an account sees their own; only owners see the whole house's. The Report
                         adds it under the income statement, at the end of the month and the quarter. Set each account's starting balance there, then add investments and loans and link each to
                         a category. Money put in under the linked category (for example Investments or Loan payment) moves into
                         that investment or pays off that loan.
                     </li>
                     <li>
-                        <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when an expense's
-                        description contains "paytm", file it under Investments. The Super Owner adds them; they apply to the
+                        <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when money goes
+                        out, the description contains "paytm" and the amount is 5,000, file it under Investments. A rule can
+                        look at the description, the amount, or both. The Super Owner adds and edits them; they apply to the
                         next import.
                     </li>
                     <li>Select the family to see everything together, or a house to see just that house.</li>

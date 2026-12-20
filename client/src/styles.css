@@ -380,6 +380,11 @@ td.left,th.left{text-align:left}
 .title .segmented.scope{margin:0 0 0 auto}.title .segmented.scope+input{margin-left:.5rem}
 @media(max-width:720px){.title .segmented.scope{margin:0}}
 .paper .balance-table{margin-top:1.6rem}
+.rule-form .rule-note{flex-basis:100%;margin:0;font-size:.85rem}
+.rule-form .rule-test{display:flex;flex-wrap:wrap;gap:.6rem .8rem;align-items:flex-end;flex:1 1 280px}
+.rules li.editing{display:block}
+.rules li .ghost+.ghost{margin-left:.2rem}
+.rules li.editing button{min-height:36px;padding:.4rem .9rem;font-size:.9rem}
 /* open feature sections (statement import, balance sheet): no card, text left and points in columns */
 .lp-feature{padding:4rem 0;background:#fff;scroll-margin-top:70px}
 .lp-feature+.lp-feature{padding-top:1rem}

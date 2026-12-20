@@ -76,6 +76,7 @@ r.delete("/holdings/:id", nw.removeHolding);
 
 // Import rules (Super Owner); the list comes with the overview
 r.post("/orgs/:id/rules", nw.addRule);
+r.patch("/rules/:id", nw.updateRule);
 r.delete("/rules/:id", nw.removeRule);
 
 // App admins (ADMIN_EMAILS): invite requests

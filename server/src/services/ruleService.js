@@ -1,4 +1,4 @@
-// Import rules: "when a statement line's description contains 'paytm', file it under Investments as a transfer".
+// Import rules: "when money goes out, the description contains 'paytm' and the amount is 5,000, file it under Investments".
 // Kept on the family's root group and applied in the browser while a statement is reviewed (first match wins).
 // The Super Owner manages them, like categories.
 import { db } from "../db.js";
@@ -10,17 +10,24 @@ import { categoriesFor } from "./categoryService.js";
 const OPS = { text: ["contains", "starts", "is"], amount: ["is", "between"] };
 const MAX_RULES = 200;
 
-/** The rules of a family, oldest first (the order they are tried in). */
+/**
+ * The rules of a family, oldest first (the order they are tried in), each as
+ * { id, direction, category, kind, text: {op, value} | null, amount: {op, value, value2} | null }.
+ * Stored as field "text" or "amount" (op/value/value2), or "both" (text in op/value, amount in amountOp/amount/amount2).
+ */
 export const rulesFor = async (groupId) =>
     (await db.rule.findMany({ where: { orgId: groupId }, orderBy: { createdAt: "asc" } })).map((r) => ({
         id: r.id,
-        field: r.field,
-        op: r.op,
-        value: r.value,
-        value2: r.value2,
         direction: r.direction,
         category: r.category,
         kind: r.kind,
+        text: r.field === "amount" ? null : { op: r.op, value: r.value },
+        amount:
+            r.field === "amount"
+                ? { op: r.op, value: r.value, value2: r.value2 }
+                : r.field === "both"
+                  ? { op: r.amountOp, value: r.amount, value2: r.amount2 }
+                  : null,
     }));
 
 async function superRoot(uid, orgId) {
@@ -36,26 +43,52 @@ const money = (v) => {
     return String(Math.round(n * 100) / 100);
 };
 
-export async function addRule(uid, orgId, body) {
-    const root = await superRoot(uid, orgId);
-    const { field, op, direction } = body;
-    if (!OPS[field]?.includes(op)) fail(400, "Choose what to match");
-    if (direction !== "in" && direction !== "out") fail(400, "Choose expense or income");
-    let value, value2 = null;
-    if (field === "text") {
-        value = String(body.value ?? "").replace(/\s+/g, " ").trim();
+/** Checks a rule from the form ({ text, textOp, amount, amountOp, amount2, direction, category, kind }) and returns what to store. */
+async function readRule(root, body) {
+    const direction = body.direction;
+    if (direction !== "in" && direction !== "out") fail(400, "Choose money going out or coming in");
+    let text = null, amount = null;
+    if (body.text != null && String(body.text).trim() !== "") {
+        if (!OPS.text.includes(body.textOp)) fail(400, "Choose how to match the description");
+        const value = String(body.text).replace(/\s+/g, " ").trim();
         if (value.length < 2 || value.length > 80) fail(400, "Enter the words to look for (2 to 80 characters)");
-    } else {
-        value = money(body.value);
-        if (op === "between") {
-            value2 = money(body.value2);
+        text = { op: body.textOp, value };
+    }
+    if (body.amount != null && String(body.amount).trim() !== "") {
+        if (!OPS.amount.includes(body.amountOp)) fail(400, "Choose how to match the amount");
+        let value = money(body.amount), value2 = null;
+        if (body.amountOp === "between") {
+            value2 = money(body.amount2);
             if (Number(value2) < Number(value)) [value, value2] = [value2, value];
         }
+        amount = { op: body.amountOp, value, value2 };
     }
+    if (!text && !amount) fail(400, "Enter words to look for, an amount, or both");
     if (!(await categoriesFor(root.id))[direction].includes(body.category)) fail(400, "Choose a category");
     const kind = body.kind === "transfer" ? "transfer" : "normal";
+    const empty = { amountOp: null, amount: null, amount2: null };
+    const match = text && amount
+        ? { field: "both", op: text.op, value: text.value, value2: null, amountOp: amount.op, amount: amount.value, amount2: amount.value2 }
+        : text
+          ? { field: "text", op: text.op, value: text.value, value2: null, ...empty }
+          : { field: "amount", op: amount.op, value: amount.value, value2: amount.value2, ...empty };
+    return { ...match, direction, category: body.category, kind };
+}
+
+export async function addRule(uid, orgId, body) {
+    const root = await superRoot(uid, orgId);
+    const data = await readRule(root, body);
     if ((await db.rule.count({ where: { orgId: root.id } })) >= MAX_RULES) fail(400, `Up to ${MAX_RULES} rules`);
-    await db.rule.create({ data: { orgId: root.id, field, op, value, value2, direction, category: body.category, kind } });
+    await db.rule.create({ data: { orgId: root.id, ...data } });
+    return { ok: true };
+}
+
+/** Changes a rule in place (it keeps its place in the order). */
+export async function updateRule(uid, id, body) {
+    const rule = await db.rule.findUnique({ where: { id } });
+    if (!rule) fail(404, "That rule is gone");
+    const root = await superRoot(uid, rule.orgId);
+    await db.rule.update({ where: { id }, data: await readRule(root, body) });
     return { ok: true };
 }
 
