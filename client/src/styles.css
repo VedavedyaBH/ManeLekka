@@ -268,7 +268,7 @@ td.left,th.left{text-align:left}
 .lp-link{background:none;border:0;padding:0;min-height:0;color:var(--brand);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
 .lp-foot{border-top:1px solid var(--line);padding:1.6rem 0;color:var(--dim);font-size:.9rem}
 .lp-foot-in{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem}
-.lp-more{padding:4.5rem 0;background:#fff}
+.lp-more{padding:4.5rem 0;background:linear-gradient(180deg,#f3f9f7 0%,#e9f4f0 100%)}
 /* card headings in a deep teal (5.7:1 on white, 5.1:1 on the light teal card) */
 .lp-copy h2,.lp-card h2{color:#0b7462}
 .lp-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
@@ -306,7 +306,7 @@ td.left,th.left{text-align:left}
 .lp-block{padding:1rem 0}.lp-block-in,.lp-alt .lp-block-in{gap:1.1rem}
 .lp-copy,.lp-more .lp-card,.lp-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:1.2rem 1.1rem;box-shadow:0 8px 24px rgba(13,40,36,.06)}
 .lp-points{gap:.6rem}.lp-points li{font-size:.92rem;padding:.85rem .9rem}
-.lp-more{padding:.6rem 0 1rem}.lp-more-grid{gap:1rem}
+.lp-more{padding:2rem 0}.lp-more-grid{gap:1rem}
 .lp-numbers{background:#fff;color:var(--ink);padding:1rem 0}
 .lp-num-row{gap:.7rem;row-gap:.7rem}
 .lp-num-row>div{border:1px solid var(--line);border-radius:14px;padding:.9rem .6rem;box-shadow:0 8px 24px rgba(13,40,36,.05)}
@@ -337,7 +337,7 @@ td.left,th.left{text-align:left}
 .lp-more-grid{display:block}
 .lp-copy{text-align:center}
 .lp-more .lp-card{position:relative;margin-bottom:1rem}
-.lp-more .lp-card+.lp-card{margin-bottom:0;background:#e8f5f2;border-color:#cfe8e2;box-shadow:0 -8px 24px rgba(13,40,36,.08);transition:margin-top .7s cubic-bezier(.2,.7,.2,1)}
+.lp-more .lp-card+.lp-card{margin-bottom:0;background:#dcefe9;border-color:#c3e0d8;box-shadow:0 -8px 24px rgba(13,40,36,.08);transition:margin-top .7s cubic-bezier(.2,.7,.2,1)}
 .lp-more-grid.deck .lp-card+.lp-card{margin-top:calc(-1 * var(--lift,0px))}
 }
 /* Invitations (app admins) */
