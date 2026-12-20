@@ -127,6 +127,36 @@ export const RenameSection = ({ ws: { org, sel, send } }) => (
     </section>
 );
 
+/**
+ * The family's home currency: every total, report and balance sheet is in it. The Super Owner can change it only
+ * before the family has entries (the server refuses after that); accounts in other currencies are added per account.
+ */
+export const CurrencySection = ({ ws: { data, sel, send } }) => {
+    const name = data.currencies.find(([c]) => c === data.currency)?.[1];
+    return (
+        <section className="card">
+            <h2>Home currency</h2>
+            <p>
+                {data.currency}
+                {name ? `, ${name}` : ""}
+            </p>
+            <p className="dim">
+                Totals, reports and the balance sheet are in this currency. For money held in another currency, add an
+                account in that currency under Bank accounts: its entries are converted at each day's rate.
+            </p>
+            {data.canSetCurrency && (
+                <Form
+                    key={sel}
+                    toggle="Change"
+                    action="Save"
+                    onSubmit={(v) => send(`/orgs/${sel}/currency`, v, "PATCH")}
+                    fields={[["currency", "Home currency", currencyOptions(data)]]}
+                />
+            )}
+        </section>
+    );
+};
+
 /** Expense and income categories. Only the Super Owner can add or delete custom ones. */
 export const CategoriesSection = ({ ws: { data, sel, send, confirmDo } }) => (
     <section className="card">
@@ -186,6 +216,12 @@ export const CategoriesSection = ({ ws: { data, sel, send, confirmDo } }) => (
     </section>
 );
 
+/** [code, "USD, US dollar"] pairs with the home currency first. */
+const currencyOptions = (data) => {
+    const list = data.currencies.map(([c, name]) => [c, `${c}, ${name}`]);
+    return [...list.filter(([c]) => c === data.currency), ...list.filter(([c]) => c !== data.currency)];
+};
+
 /** Bank accounts in this org: edit, delete, and add (for yourself, a joint account, or a member). */
 export const AccountsSection = ({
     ws: { data, org, sel, send, confirmDo },
@@ -196,6 +232,8 @@ export const AccountsSection = ({
             <AccountRow
                 key={a.id}
                 a={a}
+                home={data.currency}
+                currencies={data.currencies}
                 save={(id, v) => send(`/accounts/${id}`, v, "PATCH")}
                 remove={(acc) =>
                     confirmDo(`Delete ${acc.name} and all its entries?`, () =>
@@ -227,6 +265,8 @@ export const AccountsSection = ({
                                 ...data.members,
                             ],
                         ],
+                        // the family's home currency first; another one converts each entry at that day's rate
+                        ["currency", "Currency", currencyOptions(data)],
                     ]}
                 />
             </>

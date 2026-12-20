@@ -127,6 +127,14 @@ export default function Guide({ ws }) {
                     </tbody>
                 </table>
                 <p>A joint account cannot be private. Change these later from the account's ⋯ menu.</p>
+                <p>
+                    <b>Money in another currency</b> (a dollar or dirham account): pick its <Ui>Currency</Ui> when adding
+                    the account. Its entries are typed in that currency and converted to the family's home currency at that
+                    day's rate, which is filled in for you and can be changed. Totals, reports and the balance sheet are all in
+                    the home currency (INR unless the Super Owner chose another under <Ui>Home currency</Ui> in Settings,
+                    which is only possible before the first entry). An account's currency can only change while it has no
+                    entries.
+                </p>
             </section>
 
             <section className="card" id="people">
@@ -205,6 +213,10 @@ export default function Guide({ ws }) {
                         <Ui>Between houses</Ui> for money one house sends another. Neither counts as spending.
                     </li>
                     <li>
+                        Above the list, switch between <Ui>All</Ui>, <Ui>Income</Ui> and <Ui>Expenses</Ui>, pick a category,
+                        or search the descriptions. The line under the filters adds up what is shown.
+                    </li>
+                    <li>
                         Tap any entry in the list to see all its details. Choose <Ui>Edit</Ui> there to change its date, account,
                         category or description, or <Ui>Delete</Ui> to remove it.
                     </li>
@@ -265,8 +277,9 @@ export default function Guide({ ws }) {
                     <li>
                         <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when money goes
                         out, the description contains "paytm" and the amount is 5,000, file it under Investments. A rule can
-                        look at the description, the amount, or both. The Super Owner adds and edits them; they apply to the
-                        next import.
+                        look at the description, the amount, or both. The Super Owner adds rules for the whole family, and
+                        house owners add rules for the accounts they use (choose the account under <Ui>Applies to</Ui>). When
+                        you import into an account, its own rules are tried first, then the family's.
                     </li>
                     <li>Select the family to see everything together, or a house to see just that house.</li>
                 </ol>

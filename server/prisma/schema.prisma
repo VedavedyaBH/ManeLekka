@@ -78,6 +78,7 @@ model Org {
   grants     Grant[]
   holdings   Holding[]
   rules      Rule[]
+  currency   String       @default("INR") // the family's home currency (kept on the root group): every total is in it
 }
 model Membership {
   userId String @db.Uuid
@@ -106,16 +107,22 @@ model Account {
   owner   User?   @relation(fields: [ownerId], references: [id])
   name    String
   sharing Sharing
-  opening Decimal @default(0) @db.Decimal(14, 2) // balance before the first entry in the app, for net worth
+  opening Decimal @default(0) @db.Decimal(14, 2) // balance before the first entry in the app, for net worth (in the account's currency)
+  currency String @default("INR") // the account's own currency; set when it has no entries yet
   txns    Txn[]
   imports ImportBatch[]
+  rules   Rule[]
 }
 model Txn {
   id           String    @id @default(uuid()) @db.Uuid
   accountId    String    @db.Uuid
   account      Account   @relation(fields: [accountId], references: [id])
   date         DateTime  @db.Date
-  amount       Decimal   @db.Decimal(14, 2)
+  amount       Decimal   @db.Decimal(14, 2) // in the family's home currency: what every total adds up
+  // set when the account is in another currency: the amount as the bank shows it, its currency, and the rate used
+  origAmount   Decimal?  @db.Decimal(14, 2)
+  currency     String?
+  rate         Decimal?  @db.Decimal(18, 8)
   direction    Direction
   kind         Kind
   counterOrgId String?   @db.Uuid
@@ -232,6 +239,18 @@ model Rule {
   direction Direction // the rule is for expenses (out) or income (in)
   category  String
   kind      Kind      @default(normal) // normal or transfer
+  // null: a family rule (Super Owner); an account: only for statements imported into it, tried before the family's
+  accountId String?   @db.Uuid
+  account   Account?  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdAt DateTime  @default(now())
   @@index([orgId])
+}
+
+// Exchange rates looked up for a day (1 base = rate quote), kept so the same day is never looked up twice.
+model FxRate {
+  base  String
+  quote String
+  date  DateTime @db.Date
+  rate  Decimal  @db.Decimal(18, 8)
+  @@id([base, quote, date])
 }

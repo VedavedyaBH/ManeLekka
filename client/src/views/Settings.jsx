@@ -6,6 +6,7 @@ import {
     RenameSection,
     CategoriesSection,
     AccountsSection,
+    CurrencySection,
     PeopleSection,
     HousesSection,
     AssociatesSection,
@@ -24,6 +25,7 @@ export default function Settings({ ws }) {
             {data.canManage && <RenameSection ws={ws} />}
             <CategoriesSection ws={ws} />
             <AccountsSection ws={ws} />
+            <CurrencySection ws={ws} />
             {data.canManage && <PeopleSection ws={ws} />}
             {data.superOwner && <HousesSection ws={ws} />}
             {data.canManage && <AssociatesSection ws={ws} />}

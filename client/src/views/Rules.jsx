@@ -1,6 +1,7 @@
 // Import rules: "when a statement line says X (and/or is this amount), file it under this category".
 // They are tried top to bottom while a statement is reviewed; the first match wins, ahead of the automatic guess.
-// The Super Owner adds, edits and deletes them (the server checks); everyone else sees the list.
+// A rule is for the whole family (the Super Owner's) or for one account (a house owner's, for accounts they use);
+// an account's own rules are tried first. The server checks who may change what; the list says canEdit.
 import { useState } from "react";
 import { describeRule } from "../statement/rules.js";
 import { money } from "../format.js";
@@ -20,7 +21,13 @@ const OPS = {
 /** Adds a rule, or edits `rule` when given. A rule can test the description, the amount, or both. */
 function RuleForm({ ws, rule, onDone }) {
     const { data } = ws;
+    // where the rule applies: the whole family (Super Owner) or one account the user runs
+    const places = [
+        ...(data.canAddCategory ? [["", "Every account in the family"]] : []),
+        ...data.accounts.filter((a) => a.canRules).map((a) => [a.id, `Only ${a.name} (${a.owner})`]),
+    ];
     const [v, setV] = useState(() => ({
+        accountId: rule ? rule.accountId ?? "" : places[0]?.[0] ?? "",
         direction: rule?.direction ?? "out",
         match: rule ? (rule.text && rule.amount ? "both" : rule.amount ? "amount" : "text") : "text",
         textOp: rule?.text?.op ?? "contains",
@@ -45,6 +52,7 @@ function RuleForm({ ws, rule, onDone }) {
         e.preventDefault();
         setError("");
         const body = {
+            accountId: v.accountId || null,
             direction: v.direction,
             category: v.category,
             kind: v.kind,
@@ -61,6 +69,16 @@ function RuleForm({ ws, rule, onDone }) {
     };
     return (
         <form className="rule-form" onSubmit={submit}>
+            <label>
+                Applies to
+                <select value={v.accountId} onChange={set("accountId")}>
+                    {places.map(([id, name]) => (
+                        <option key={id} value={id}>
+                            {name}
+                        </option>
+                    ))}
+                </select>
+            </label>
             <label>
                 For money
                 <select value={v.direction} onChange={set("direction")}>
@@ -159,7 +177,9 @@ export default function Rules({ ws }) {
     const { data } = ws;
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState(null); // id of the rule being edited
-    const rules = data.rules || [];
+    // an account's own rules first (that is the order they are tried in), then the family's
+    const rules = [...(data.rules || [])].sort((a, b) => (a.accountId ? 0 : 1) - (b.accountId ? 0 : 1));
+    const accountName = (id) => data.accounts.find((a) => a.id === id)?.name ?? "one account";
     return (
         <>
             <section className="card">
@@ -168,8 +188,9 @@ export default function Rules({ ws }) {
                     Rules decide the category of statement lines you see again and again. For example: when money goes
                     out and the description contains "paytm", file it under Investments. Pick "going out" for anything
                     you pay, even when it goes into an investment. They are checked from top to bottom when you
-                    import a statement, before the automatic guess, and the first one that fits is used. You can still
-                    change any row before adding it.
+                    import a statement, before the automatic guess, and the first one that fits is used. A rule can be
+                    for one account only: those are tried first when you import into that account. You can still change
+                    any row before adding it.
                 </p>
                 {rules.length ? (
                     <ol className="rules">
@@ -185,9 +206,12 @@ export default function Rules({ ws }) {
                                 <li key={r.id}>
                                     <div className="rule-row">
                                     <span>
+                                        <span className={"badge rule-scope" + (r.accountId ? "" : " family")}>
+                                            {r.accountId ? accountName(r.accountId) : "Family"}
+                                        </span>{" "}
                                         {when}, <b>{then}</b>.
                                     </span>
-                                    {data.canAddCategory && (
+                                    {r.canEdit && (
                                         <span className="rule-actions">
                                             <button key="edit" type="button" className="ghost" onClick={() => (setAdding(false), setEditing(r.id))}>
                                                 Edit
@@ -213,7 +237,7 @@ export default function Rules({ ws }) {
                 ) : (
                     <p>No rules yet.</p>
                 )}
-                {data.canAddCategory ? (
+                {data.canAddRule ? (
                     adding ? (
                         <RuleForm ws={ws} onDone={() => setAdding(false)} />
                     ) : (
@@ -222,7 +246,7 @@ export default function Rules({ ws }) {
                         </button>
                     )
                 ) : (
-                    <p className="dim">Only the Super Owner can add, edit or delete rules.</p>
+                    <p className="dim">The Super Owner adds rules for the family, and house owners for the accounts they use.</p>
                 )}
             </section>
             <section className="card">

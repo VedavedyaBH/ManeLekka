@@ -10,6 +10,7 @@
 // only people who see everyone's income (owners) get it. "mine": only accounts the user holds, with their personal
 // investments and loans (Holding.ownerId); anyone with an account can see their own.
 import { db } from "../db.js";
+import { homeOfOrg, rateOn } from "./fxService.js";
 import { fail } from "../errors.js";
 import { below, rootOf } from "../utils/tree.js";
 import { label } from "../utils/labels.js";
@@ -23,7 +24,9 @@ const round = (n) => Math.round(n * 100) / 100;
 const tomorrow = () => new Date(Date.now() + 86400000);
 // The accounts a balance sheet covers: your own (mine), or every account you may see in those orgs (house).
 const accountsIn = (uid, mine, orgIds) => (mine ? { orgId: { in: orgIds }, ownerId: uid } : { orgId: { in: orgIds }, OR: visibleTo(uid) });
-const signed = (rows) => rows.reduce((s, r) => s + (r.direction === "in" ? 1 : -1) * Number(r._sum.amount || 0), 0);
+// net of grouped sums; `native` reads the amounts as the bank shows them (an account in another currency)
+const signed = (rows, native = false) =>
+    rows.reduce((s, r) => s + (r.direction === "in" ? 1 : -1) * Number((native ? r._sum.origAmount : r._sum.amount) || 0), 0);
 
 /**
  * Each account's balance before `until`, as a Map of id to {balance, statement} (statement: the date of the closing
@@ -35,22 +38,37 @@ export async function balancesFor(accounts, until, skipBatch = null) {
     const out = new Map();
     if (!accounts.length) return out;
     const ids = accounts.map((a) => a.id);
+    const home = await homeOfOrg(accounts[0].orgId); // every account here is in one family
     const anchors = await db.importBatch.findMany({
         where: { accountId: { in: ids }, closing: { not: null }, ...(skipBatch ? { id: { not: skipBatch } } : {}) },
         orderBy: [{ closingOn: "desc" }, { createdAt: "desc" }],
         distinct: ["accountId"],
     });
-    const rows = await db.txn.groupBy({ by: ["accountId", "direction"], _sum: { amount: true }, where: { accountId: { in: ids }, date: { lt: until } } });
+    const sums = { amount: true, origAmount: true };
+    const rows = await db.txn.groupBy({ by: ["accountId", "direction"], _sum: sums, where: { accountId: { in: ids }, date: { lt: until } } });
+    const lastDay = new Date(until.getTime() - 86400000);
     for (const a of accounts) {
+        const currency = a.currency ?? home;
+        const native = currency !== home; // its entries keep the bank's amount in origAmount
         const anchor = anchors.find((b) => b.accountId === a.id);
         let start = Number(a.opening);
         if (anchor) {
             // the closing balance, less everything up to and including its date, is the balance the entries build on
-            const upTo = await db.txn.groupBy({ by: ["direction"], _sum: { amount: true }, where: { accountId: a.id, date: { lte: anchor.closingOn } } });
-            start = Number(anchor.closing) - signed(upTo);
+            const upTo = await db.txn.groupBy({ by: ["direction"], _sum: sums, where: { accountId: a.id, date: { lte: anchor.closingOn } } });
+            start = Number(anchor.closing) - signed(upTo, native);
+        }
+        const balance = round(start + signed(rows.filter((r) => r.accountId === a.id), native));
+        // in the home currency at that day's rate; failing a lookup, the rate of the account's latest entry
+        let rate = 1;
+        if (native) {
+            rate = await rateOn(currency, home, lastDay);
+            if (!rate) rate = Number((await db.txn.findFirst({ where: { accountId: a.id, rate: { not: null } }, orderBy: { date: "desc" } }))?.rate ?? 0);
         }
         out.set(a.id, {
-            balance: round(start + signed(rows.filter((r) => r.accountId === a.id))),
+            balance, // in the account's currency
+            currency,
+            value: round(balance * rate), // in the home currency
+            rate: native ? rate : null,
             statement: anchor ? anchor.closingOn.toISOString().slice(0, 10) : null,
         });
     }
@@ -113,7 +131,7 @@ export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = nu
             };
         }),
     );
-    const cash = round(accountRows.reduce((s, a) => s + balances.get(a.id).balance, 0));
+    const cash = round(accountRows.reduce((s, a) => s + balances.get(a.id).value, 0));
     const sum = (type) => round(holdings.filter((h) => h.type === type).reduce((s, h) => s + h.value, 0));
     const assets = sum("asset");
     const liabilities = sum("liability");

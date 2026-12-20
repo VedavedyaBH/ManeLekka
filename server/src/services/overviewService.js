@@ -4,11 +4,12 @@ import { db } from "../db.js";
 import { period } from "../utils/dates.js";
 import { label } from "../utils/labels.js";
 import { below, rootOf, withAncestors } from "../utils/tree.js";
-import { need, hasRole, seesAll, SUPER, WRITE } from "./accessService.js";
+import { need, hasRole, seesAll, SUPER, WRITE, ADMIN } from "./accessService.js";
+import { CURRENCIES } from "../utils/currencies.js";
 import { categoriesFor } from "./categoryService.js";
 import { sharedBy } from "./linkService.js";
 import { isAppAdmin } from "./inviteService.js";
-import { rulesFor } from "./ruleService.js";
+import { rulesFor, canEditRule } from "./ruleService.js";
 import { netWorthFor } from "./netWorthService.js";
 import {
     totals,
@@ -51,8 +52,10 @@ export async function getOverview(uid, id, month, scope) {
             id: a.id,
             name: a.name,
             sharing: a.sharing,
+            currency: a.currency,
             owner: a.owner ? label(a.owner) : "Joint",
             usable,
+            canRules: usable && has(a.orgId, ADMIN), // may add import rules for this account
             canShare: mine && usable,
             canSetBalance: mine && usable, // holder, or anyone on a joint account: may anchor it on a statement's closing balance
             canDelete: usable,
@@ -91,7 +94,9 @@ export async function getOverview(uid, id, month, scope) {
             direction: t.direction,
             kind: t.kind, // normal | transfer | interhouse
             otherHouse: t.counterOrg?.name ?? null,
-            amount: Number(t.amount),
+            amount: Number(t.amount), // in the home currency
+            // an account in another currency: the amount as the bank shows it, and the rate used
+            orig: t.currency ? { amount: Number(t.origAmount), currency: t.currency, rate: Number(t.rate) } : null,
             // from a statement import: which one, and how many entries it added (for "delete the whole import")
             imported: t.import && {
                 id: t.import.id,
@@ -159,6 +164,14 @@ export async function getOverview(uid, id, month, scope) {
         ),
     );
 
+    // import rules: the family's, and those of accounts listed here (an account's own are tried first)
+    const isSuperRoot = hasRole(roles, root.id, SUPER);
+    const ruleAccounts = new Set(accounts.filter((a) => a.canRules).map((a) => a.id));
+    const shown = new Set(accounts.map((a) => a.id));
+    const rules = (await rulesFor(root.id))
+        .filter((r) => !r.accountId || shown.has(r.accountId))
+        .map((r) => ({ ...r, canEdit: canEditRule(r, isSuperRoot, ruleAccounts) }));
+
     return {
         // what this user is
         owner: all,
@@ -177,7 +190,12 @@ export async function getOverview(uid, id, month, scope) {
         canAdd: has(id, WRITE),
         canIncome: has(id, ["owner", "admin"]),
         canManage: has(id, ["owner", "admin"]),
-        canAddCategory: hasRole(roles, root.id, SUPER),
+        canAddCategory: isSuperRoot,
+        canAddRule: isSuperRoot || ruleAccounts.size > 0, // family rules, or rules for accounts they run
+        // money: the family's home currency (every total is in it) and the ones accounts can be in
+        currency: root.currency ?? "INR",
+        currencies: CURRENCIES,
+        canSetCurrency: isSuperRoot,
         // the numbers
         totals: all || mine ? sums : { revenue: sums.revenue, costs: sums.costs },
         scope: mine ? "mine" : "house",
@@ -194,7 +212,7 @@ export async function getOverview(uid, id, month, scope) {
             all || mine
                 ? (({ total, cash, assets, liabilities }) => ({ total, cash, assets, liabilities }))(await netWorthFor(orgs, ids, uid, roles, mine))
                 : null,
-        rules: await rulesFor(root.id), // import rules, applied while a statement is reviewed
+        rules, // import rules, applied while a statement is reviewed
         linked: await linkedCategories(id), // categories tied to an investment or loan: balance sheet moves
         // lists
         accounts,

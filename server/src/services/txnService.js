@@ -5,6 +5,7 @@ import { rootOf } from "../utils/tree.js";
 import { hasRole, ADMIN } from "./accessService.js";
 import { usableAccount } from "./accountService.js";
 import { categoriesFor } from "./categoryService.js";
+import { convert, homeOf } from "./fxService.js";
 
 const KINDS = ["normal", "transfer", "interhouse"];
 const NOTE_MAX = 200;
@@ -41,11 +42,13 @@ export async function createEntry(uid, body) {
 
     const allowed = await categoriesFor(group.id);
     if (!allowed[direction]?.includes(category)) fail(400, "Choose a category");
+    // the amount is in the account's currency; a foreign one is stored with its rate and the home-currency amount
+    const money = await convert(amount, account.currency, homeOf(orgs, account.orgId), date, body.rate);
     await db.txn.create({
         data: {
             accountId: account.id,
             date: new Date(date),
-            amount,
+            ...money,
             direction,
             kind,
             counterOrgId: counter, // only kept for between-houses entries
@@ -71,6 +74,8 @@ export async function editEntry(uid, id, body) {
             fail(403, "Only house owners can add income to that account");
         if (entry.kind === "interhouse" && target.orgId === entry.counterOrgId)
             fail(400, "That account belongs to the other house in this entry");
+        const from = await db.account.findUnique({ where: { id: entry.accountId }, select: { currency: true } });
+        if (from.currency !== target.currency) fail(400, `Move it to another ${from.currency} account`);
         ({ orgs, orgId, roles } = target);
         data.accountId = target.id;
         // the category list belongs to the family, so check it again when the entry moves
