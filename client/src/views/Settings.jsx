@@ -1,0 +1,30 @@
+// Settings screen: decides which cards the user sees. The server checks the same rules again.
+import {
+    ProfileSection,
+    RenameSection,
+    CategoriesSection,
+    AccountsSection,
+    PeopleSection,
+    HousesSection,
+    AssociatesSection,
+    SharedViewsSection,
+    DeleteHouseSection,
+} from "./settings/sections.jsx";
+
+export default function Settings({ ws }) {
+    const { data, org } = ws;
+    const isHouse = org?.type === "house";
+    return (
+        <>
+            <ProfileSection ws={ws} />
+            {data.canManage && <RenameSection ws={ws} />}
+            <CategoriesSection ws={ws} />
+            <AccountsSection ws={ws} />
+            {data.canManage && <PeopleSection ws={ws} />}
+            {data.superOwner && <HousesSection ws={ws} />}
+            {data.canManage && <AssociatesSection ws={ws} />}
+            {data.superOwner && isHouse && <SharedViewsSection ws={ws} />}
+            {data.superOwner && isHouse && <DeleteHouseSection ws={ws} />}
+        </>
+    );
+}

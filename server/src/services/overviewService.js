@@ -1,0 +1,171 @@
+// Builds the single payload the Overview and Settings screens read: totals, charts, entries,
+// accounts, team and sharing information, already filtered for what this user may see.
+import { db } from "../db.js";
+import { period } from "../utils/dates.js";
+import { label } from "../utils/labels.js";
+import { below, rootOf, withAncestors } from "../utils/tree.js";
+import { need, hasRole, seesAll, SUPER, WRITE } from "./accessService.js";
+import { categoriesFor } from "./categoryService.js";
+import { sharedBy } from "./linkService.js";
+import {
+    totals,
+    contributions,
+    history,
+    spendByCategory,
+    visibleTo,
+} from "./reportService.js";
+
+/** Unique [id, name] pairs, the shape the client's dropdowns expect. */
+const pairs = (rows) => [
+    ...new Map(rows.map((m) => [m.userId, [m.userId, label(m.user)]])).values(),
+];
+
+export async function getOverview(uid, id, month) {
+    const { orgs, roles } = await need(uid, id);
+    const has = (orgId, allowed) => hasRole(roles, orgId, allowed);
+    const all = seesAll(roles, id); // may see everyone's income here
+    const isSuper = has(id, SUPER);
+    const org = orgs.find((o) => o.id === id);
+    const root = rootOf(orgs, id);
+
+    const ids = below(orgs, id);
+    const { where, ...sums } = await totals(ids, uid, period(month), all);
+    const people = await contributions(where);
+
+    // --- accounts: what each one lets this user do ---------------------------------------------
+    const accountRows = await db.account.findMany({
+        where: { orgId: { in: ids }, OR: visibleTo(uid) },
+        include: { owner: true },
+        orderBy: { name: "asc" },
+    });
+    const accounts = accountRows.map((a) => {
+        const mine = a.ownerId === uid || (!a.ownerId && has(a.orgId, WRITE));
+        const usable = has(a.orgId, WRITE) && (mine || has(a.orgId, SUPER));
+        return {
+            id: a.id,
+            name: a.name,
+            sharing: a.sharing,
+            owner: a.owner ? label(a.owner) : "Joint",
+            usable,
+            canShare: mine && usable,
+            canDelete: usable,
+        };
+    });
+
+    // --- entries list: summary accounts count in totals, but only shared ones list their entries ---
+    const entryRows = await db.txn.findMany({
+        where: {
+            AND: [
+                where,
+                { account: { OR: [{ sharing: "shared" }, { ownerId: uid }] } },
+            ],
+        },
+        include: { account: true },
+        orderBy: { date: "desc" },
+        take: 200,
+    });
+    const entries = entryRows
+        .filter(
+            (t) => all || t.direction === "out" || t.account.ownerId === uid,
+        )
+        .map((t) => ({
+            id: t.id,
+            date: t.date.toISOString().slice(0, 10),
+            account: t.account.name,
+            category: t.category,
+            direction: t.direction,
+            amount: Number(t.amount),
+            canDelete:
+                isSuper ||
+                t.account.ownerId === uid ||
+                (!t.account.ownerId && has(t.account.orgId, WRITE)),
+        }));
+
+    // --- people: who sits directly in this org, and who the Super Owner may pick as account holder ---
+    const teamRows = await db.membership.findMany({
+        where: { orgId: id },
+        include: { user: true },
+    });
+    const roleName = { owner: "Super Owner", admin: "House owner" };
+    const team = teamRows.map((m) => ({
+        userId: m.userId,
+        name: label(m.user),
+        role: roleName[m.role] || m.role,
+        canRemove:
+            m.role !== "owner" &&
+            (isSuper || (has(id, ["admin"]) && m.role !== "admin")),
+    }));
+    const holders = !isSuper
+        ? []
+        : await db.membership.findMany({
+              where: {
+                  orgId: { in: withAncestors(orgs, org) },
+                  role: { not: "viewer" },
+                  userId: { not: uid },
+              },
+              include: { user: true },
+          });
+
+    // --- shared views (Super Owner only): who may look at this house, and who could be added ---------
+    const grantRows = !isSuper
+        ? []
+        : await db.grant.findMany({
+              where: { orgId: id },
+              include: { user: true },
+          });
+    const grants = grantRows.map((g) => ({
+        userId: g.userId,
+        name: label(g.user),
+        level: g.level,
+    }));
+    const insideThisHouse = new Set(ids);
+    const houseOwners = !isSuper
+        ? []
+        : await db.membership.findMany({
+              where: { role: "admin", orgId: { in: below(orgs, root.id) } },
+              include: { user: true },
+          });
+    const candidates = pairs(
+        houseOwners.filter(
+            (m) =>
+                !insideThisHouse.has(m.orgId) &&
+                !grants.some((g) => g.userId === m.userId),
+        ),
+    );
+
+    return {
+        // what this user is
+        owner: all,
+        superOwner: isSuper,
+        role: isSuper
+            ? "Super Owner"
+            : has(id, ["admin"])
+              ? "House Owner"
+              : has(id, WRITE)
+                ? "Member"
+                : "Viewer",
+        me: label(await db.user.findUnique({ where: { id: uid } })),
+        project: root.name,
+        // what this user may do
+        canAdd: has(id, WRITE),
+        canIncome: has(id, ["owner", "admin"]),
+        canManage: has(id, ["owner", "admin"]),
+        canAddCategory: hasRole(roles, root.id, SUPER),
+        // the numbers
+        totals: all ? sums : { revenue: sums.revenue, costs: sums.costs },
+        people: all
+            ? people
+            : people.map(({ name, expense }) => ({ name, expense })),
+        history: await history(ids, uid, month, all),
+        spend: await spendByCategory(where),
+        categories: await categoriesFor(root.id),
+        // lists
+        accounts,
+        entries,
+        team,
+        grants,
+        candidates,
+        links: has(id, ["owner", "admin"]) ? await sharedBy(id) : [], // associates this org shares totals with
+        members: pairs(holders),
+    };
+}

@@ -1,0 +1,350 @@
+// One small component per card on the Settings screen. Settings.jsx decides which ones a user sees;
+// the server enforces the same rules, so hiding a card here is only for tidiness.
+import Form from "../../components/Form.jsx";
+import AccountRow from "../../components/AccountRow.jsx";
+import { api } from "../../api.js";
+import { same } from "../../format.js";
+
+export const ProfileSection = ({ ws: { data, send } }) => (
+    <section className="card">
+        <h2>Your username</h2>
+        <Form
+            action="Save"
+            onSubmit={(v) => send("/me", v, "PATCH")}
+            fields={[["name", data.me]]}
+        />
+    </section>
+);
+
+export const RenameSection = ({ ws: { org, sel, send } }) => (
+    <section className="card">
+        <h2>Name</h2>
+        <Form
+            action="Rename"
+            onSubmit={(v) => send(`/orgs/${sel}`, v, "PATCH")}
+            fields={[["name", "New name for " + org?.name]]}
+        />
+    </section>
+);
+
+/** Expense and income categories. Only the Super Owner can add or delete custom ones. */
+export const CategoriesSection = ({ ws: { data, sel, send, confirmDo } }) => (
+    <section className="card">
+        <h2>Categories</h2>
+        <p>Expenses: {data.categories.out.join(", ")}</p>
+        <p>Income: {data.categories.in.join(", ")}</p>
+        {data.canAddCategory && (
+            <>
+                {data.categories.custom.length > 0 && (
+                    <p>
+                        {data.categories.custom.map((c) => (
+                            <span
+                                className="badge chip"
+                                key={c.direction + c.name}
+                            >
+                                {c.name} (
+                                {c.direction === "in" ? "income" : "expense"})
+                                <button
+                                    className="x"
+                                    aria-label={"Delete " + c.name}
+                                    onClick={() =>
+                                        confirmDo(
+                                            `Delete the category ${c.name}?`,
+                                            () =>
+                                                send(
+                                                    `/orgs/${sel}/categories`,
+                                                    c,
+                                                    "DELETE",
+                                                ),
+                                        )
+                                    }
+                                >
+                                    ✕
+                                </button>
+                            </span>
+                        ))}
+                    </p>
+                )}
+                <Form
+                    action="Add category"
+                    onSubmit={(v) => send(`/orgs/${sel}/categories`, v)}
+                    fields={[
+                        ["name", "Category name"],
+                        [
+                            "direction",
+                            "Type",
+                            [
+                                ["out", "Expense"],
+                                ["in", "Income"],
+                            ],
+                        ],
+                    ]}
+                />
+            </>
+        )}
+    </section>
+);
+
+/** Bank accounts in this org: edit, delete, and add (for yourself, a joint account, or a member). */
+export const AccountsSection = ({
+    ws: { data, org, sel, send, confirmDo },
+}) => (
+    <section className="card">
+        <h2>Bank accounts in {org?.name}</h2>
+        {data.accounts.map((a) => (
+            <AccountRow
+                key={a.id}
+                a={a}
+                save={(id, v) => send(`/accounts/${id}`, v, "PATCH")}
+                remove={(acc) =>
+                    confirmDo(`Delete ${acc.name} and all its entries?`, () =>
+                        send(`/accounts/${acc.id}`, null, "DELETE"),
+                    )
+                }
+            />
+        ))}
+        {data.canAdd && (
+            <>
+                <h2>Add an account</h2>
+                <Form
+                    key={sel}
+                    action="Add account"
+                    onSubmit={(v) => send(`/orgs/${sel}/accounts`, v)}
+                    fields={[
+                        ["name", "Bank and account name"],
+                        [
+                            "sharing",
+                            "Sharing",
+                            same(["shared", "summary", "private"]),
+                        ],
+                        [
+                            "owner",
+                            "Account holder",
+                            [
+                                ["me", "Mine"],
+                                ["joint", "Joint"],
+                                ...data.members,
+                            ],
+                        ],
+                    ]}
+                />
+            </>
+        )}
+    </section>
+);
+
+/** Members added directly to this org. Only the Super Owner can appoint house owners. */
+export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => (
+    <section className="card">
+        <h2>People in {org?.name}</h2>
+        {data.team.length ? (
+            data.team.map((m) => (
+                <div className="row" key={m.userId}>
+                    <span>{m.name}</span>
+                    <span className="badge">{m.role}</span>
+                    {m.canRemove && (
+                        <button
+                            className="ghost"
+                            onClick={() =>
+                                confirmDo(
+                                    `Remove ${m.name} from ${org?.name}?`,
+                                    () =>
+                                        send(
+                                            `/orgs/${sel}/members/${m.userId}`,
+                                            null,
+                                            "DELETE",
+                                        ),
+                                )
+                            }
+                        >
+                            Remove
+                        </button>
+                    )}
+                </div>
+            ))
+        ) : (
+            <p>Nobody is added directly here.</p>
+        )}
+        <Form
+            action="Add person"
+            onSubmit={(v) => send(`/orgs/${sel}/members`, v)}
+            fields={[
+                ["email", "Their email"],
+                [
+                    "role",
+                    "Role",
+                    [
+                        ["member", "Member: adds expenses"],
+                        ...(data.superOwner
+                            ? [
+                                  [
+                                      "admin",
+                                      "House owner: own income, all house expenses",
+                                  ],
+                              ]
+                            : []),
+                        ["viewer", "Viewer"],
+                    ],
+                ],
+            ]}
+        />
+    </section>
+);
+
+/** Super Owner only: add a house under the selected org, or move the selected house. */
+export const HousesSection = ({ ws: { org, others, sel, send } }) => (
+    <section className="card">
+        <h2>Houses</h2>
+        <Form
+            action="Add house under this"
+            onSubmit={(v) => send("/orgs", { ...v, parentId: sel })}
+            fields={[["name", "House name"]]}
+        />
+        {org?.type === "house" && (
+            <Form
+                action="Move house"
+                onSubmit={(v) => send(`/orgs/${sel}/parent`, v, "PATCH")}
+                fields={[["parentId", "New parent", others]]}
+            />
+        )}
+    </section>
+);
+
+/** Associates: share this org's totals with a separate family by giving them this org's ID. */
+export const AssociatesSection = ({ ws: { data, sel, send, confirmDo } }) => {
+    const choice = (label) => [
+        ["", `Hide ${label}`],
+        ["1", `Share ${label}`],
+    ];
+    return (
+        <section className="card">
+            <h2>Associates</h2>
+            <p>
+                This organisation’s ID: <code>{sel}</code>
+            </p>
+            <Form
+                action="Share totals"
+                onSubmit={(v) => send(`/orgs/${sel}/links`, v)}
+                fields={[
+                    ["viewerOrgId", "Other organisation ID"],
+                    ["revenue", "Revenue", choice("revenue")],
+                    ["costs", "Costs", choice("costs")],
+                    ["net", "Net", choice("net")],
+                ]}
+            />
+            {data.links.length ? (
+                data.links.map((l) => (
+                    <div className="row" key={l.viewerOrgId}>
+                        <span>{l.name}</span>
+                        <span className="badge">
+                            {[
+                                l.revenue && "Revenue",
+                                l.costs && "Costs",
+                                l.net && "Net",
+                            ]
+                                .filter(Boolean)
+                                .join(", ") || "Nothing"}
+                        </span>
+                        <button
+                            className="ghost"
+                            onClick={() =>
+                                confirmDo(`Stop sharing totals with ${l.name}?`, () =>
+                                    send(
+                                        `/orgs/${sel}/links/${l.viewerOrgId}`,
+                                        null,
+                                        "DELETE",
+                                    ),
+                                )
+                            }
+                        >
+                            Stop
+                        </button>
+                    </div>
+                ))
+            ) : (
+                <p>Not sharing totals with anyone.</p>
+            )}
+        </section>
+    );
+};
+
+/** Super Owner only: let another house owner view this house, read only. */
+export const SharedViewsSection = ({
+    ws: { data, org, sel, send, confirmDo },
+}) => (
+    <section className="card">
+        <h2>Other house owners who can view {org.name}</h2>
+        {data.grants.length ? (
+            data.grants.map((g) => (
+                <div className="row" key={g.userId}>
+                    <span>{g.name}</span>
+                    <span className="badge">
+                        {g.level === "both"
+                            ? "Expenses and income"
+                            : "Expenses only"}
+                    </span>
+                    <button
+                        className="ghost"
+                        onClick={() =>
+                            confirmDo(
+                                `Stop ${g.name} viewing ${org.name}?`,
+                                () =>
+                                    send(
+                                        `/orgs/${sel}/grants/${g.userId}`,
+                                        null,
+                                        "DELETE",
+                                    ),
+                            )
+                        }
+                    >
+                        Remove
+                    </button>
+                </div>
+            ))
+        ) : (
+            <p>Nobody else can view this house.</p>
+        )}
+        {data.candidates.length > 0 && (
+            <Form
+                action="Give access"
+                onSubmit={(v) => send(`/orgs/${sel}/grants`, v)}
+                fields={[
+                    ["userId", "House owner", data.candidates],
+                    [
+                        "level",
+                        "Can see",
+                        [
+                            ["expenses", "Expenses only"],
+                            ["both", "Expenses and income"],
+                        ],
+                    ],
+                ]}
+            />
+        )}
+    </section>
+);
+
+/** Super Owner only: removes the house and everything under and inside it. */
+export const DeleteHouseSection = ({ ws: { org, sel, setSel, confirmDo } }) => (
+    <section className="card danger">
+        <h2>Delete {org.name}</h2>
+        <p>
+            This removes the house, any houses under it, and all their accounts
+            and entries. It cannot be undone.
+        </p>
+        <button
+            className="ghost"
+            onClick={() =>
+                confirmDo(
+                    `Delete ${org.name} and everything in it?`,
+                    async () => {
+                        await api(`/orgs/${sel}`, null, "DELETE");
+                        setSel(org.parentId);
+                    },
+                )
+            }
+        >
+            Delete house
+        </button>
+    </section>
+);

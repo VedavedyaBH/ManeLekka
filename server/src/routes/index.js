@@ -1,0 +1,61 @@
+// Every endpoint in one place. Who may call each one is enforced in the matching service.
+import { Router } from "express";
+import { authLimiter, requireAuth } from "../middleware/auth.js";
+import * as auth from "../controllers/authController.js";
+import * as user from "../controllers/userController.js";
+import * as org from "../controllers/orgController.js";
+import * as member from "../controllers/memberController.js";
+import * as account from "../controllers/accountController.js";
+import * as txn from "../controllers/txnController.js";
+import * as category from "../controllers/categoryController.js";
+import * as link from "../controllers/linkController.js";
+import * as grant from "../controllers/grantController.js";
+import { importStatement } from "../controllers/importController.js";
+
+const r = Router();
+
+// Public: sign in and register (rate limited)
+r.post("/auth/register", authLimiter, auth.register);
+r.post("/auth/login", authLimiter, auth.login);
+
+// Everything below needs a valid login token
+r.use(requireAuth);
+
+r.patch("/me", user.renameSelf);
+
+// Organisation tree and houses
+r.get("/tree", org.tree);
+r.post("/orgs", org.createHouse); // Super Owner
+r.patch("/orgs/:id/parent", org.moveHouse); // Super Owner
+r.patch("/orgs/:id", org.rename); // Super Owner or house owner
+r.delete("/orgs/:id", org.removeHouse); // Super Owner
+r.get("/orgs/:id", org.overview); // everything the Overview and Settings screens need
+r.get("/orgs/:id/report", org.report); // monthly and quarterly statement
+
+// People
+r.post("/orgs/:id/members", member.add);
+r.delete("/orgs/:id/members/:userId", member.remove);
+
+// Shared views of other houses (read only)
+r.post("/orgs/:id/grants", grant.give); // Super Owner
+r.delete("/orgs/:id/grants/:userId", grant.revoke); // Super Owner
+
+// Categories
+r.post("/orgs/:id/categories", category.add); // Super Owner
+r.delete("/orgs/:id/categories", category.remove); // Super Owner
+
+// Associates: totals shared between separate families
+r.post("/orgs/:id/links", link.share);
+r.delete("/orgs/:id/links/:viewerOrgId", link.stop);
+r.get("/shared", link.sharedWithMe);
+
+// Accounts and entries
+r.post("/orgs/:id/accounts", account.create);
+r.patch("/accounts/:id", account.update);
+r.delete("/accounts/:id", account.remove);
+r.post("/txns", txn.create);
+r.delete("/txns/:id", txn.remove);
+
+r.post("/import", importStatement); // placeholder
+
+export default r;

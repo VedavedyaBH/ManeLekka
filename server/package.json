@@ -1,0 +1,26 @@
+{
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "start": "tsx --env-file=.env index.js",
+    "dev": "tsx watch --env-file=.env index.js",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "db:deploy": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "bcryptjs": "^3.0.2",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "jsonwebtoken": "^9.0.2",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "prisma": "^7.10.0"
+  }
+}

@@ -1,0 +1,62 @@
+// Bank accounts. Each belongs to a house and to a person (or is joint).
+import { db } from "../db.js";
+import { fail } from "../errors.js";
+import { need, WRITE, SUPER } from "./accessService.js";
+
+/**
+ * Loads an account the user may act on: their own, a joint one, or (for the Super Owner)
+ * a member's account that is not private. Also used by the entry service.
+ * Returns the account plus `mine`, and the user's `orgs` and `roles` from accessService.
+ */
+export async function usableAccount(uid, id) {
+    if (!id) fail(400, "Choose an account");
+    const account = await db.account.findUnique({ where: { id } });
+    if (!account) fail(404, "Account not found");
+    const { orgs, roles } = await need(uid, account.orgId, WRITE);
+    const mine = !account.ownerId || account.ownerId === uid;
+    if (
+        !mine &&
+        (account.sharing === "private" ||
+            !roles.get(account.orgId).includes("owner"))
+    )
+        fail(403, "Not your account");
+    return { ...account, mine, orgs, roles }; // orgs and roles: the access data, so callers need not reload it
+}
+
+/** owner: 'me', 'joint', or a user id (Super Owner adding an account for a member). */
+export async function createAccount(uid, orgId, { name, sharing, owner }) {
+    await need(uid, orgId, WRITE);
+    const ownerId = owner === "joint" ? null : owner === "me" ? uid : owner;
+    if (!String(name || "").trim()) fail(400, "Enter an account name");
+    if (ownerId !== uid && sharing === "private")
+        fail(400, "Only your own account can be private");
+    if (ownerId && ownerId !== uid) {
+        await need(uid, orgId, SUPER);
+        await need(ownerId, orgId, WRITE); // the member must be able to use the house
+    }
+    await db.account.create({ data: { orgId, ownerId, name, sharing } });
+    return { ok: true };
+}
+
+export async function updateAccount(uid, id, body) {
+    const account = await usableAccount(uid, id);
+    const name = String(body.name || "").trim();
+    const sharing = body.sharing || account.sharing;
+    if (!name) fail(400, "Enter an account name");
+    if (!account.mine && sharing !== account.sharing)
+        fail(403, "Only the account holder can change sharing");
+    if (!account.ownerId && sharing === "private")
+        fail(400, "A joint account cannot be private");
+    await db.account.update({ where: { id }, data: { name, sharing } });
+    return { ok: true };
+}
+
+/** Deletes the account and all of its entries. */
+export async function removeAccount(uid, id) {
+    const account = await usableAccount(uid, id);
+    await db.$transaction([
+        db.txn.deleteMany({ where: { accountId: account.id } }),
+        db.account.delete({ where: { id: account.id } }),
+    ]);
+    return { ok: true };
+}

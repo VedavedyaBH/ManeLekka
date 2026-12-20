@@ -1,0 +1,5 @@
+import { handle } from "./handle.js";
+import * as txns from "../services/txnService.js";
+
+export const create = handle((req) => txns.createEntry(req.uid, req.body));
+export const remove = handle((req) => txns.removeEntry(req.uid, req.params.id));

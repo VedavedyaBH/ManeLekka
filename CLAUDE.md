@@ -1,0 +1,123 @@
+# CLAUDE.md: project map for Claude
+
+Read this first. It sums up the whole codebase (about 2,600 lines of source, checked 2026-12-20) so you don't have to reopen every file.
+User-facing docs: `README.md` (roles table, house links), `server/README.md` (setup, request flow, how to add an endpoint), `client/README.md`.
+**Update this file when you change the structure, the rules or the API.**
+
+## What it is
+
+**ManeLekka** (Kannada for "house accounts"; formerly "Household books"): household finances run like a company group. A **group** (the family) holds **houses**, which can hold sub-houses. Each house has members, bank **accounts** and income or expense **entries** (`Txn`). Amounts are in INR (`en-IN` formatting). It is a git repo, pushed to a public GitHub repo named ManeLekka. The README says it is completely vibe coded.
+
+- `server/`: Node 20.19+, Express 5, Prisma 7 (`prisma-client` generator, output in `server/generated/prisma`, gitignored), `@prisma/adapter-pg`, Neon Postgres, JWT plus bcryptjs, ESM, run with `tsx`.
+- Branding: the name "ManeLekka" appears in `client/index.html` (title), `Header.jsx` (brand plus the family group's name) and `AuthPage.jsx`. The icon is `client/public/favicon.svg` (a teal house with ₹), also used as the logo.
+- `client/`: React 19 and Vite 6, plain JSX, no UI, router or chart library. Vite proxies `/api` to `:3000`. `npm run build` writes `client/dist`, which Express also serves.
+
+## Deployment (Vercel, one project for both halves)
+- `vercel.json`: `framework: null`, installs `server/` and `client/` with `npm ci`, then runs `node scripts/vercel-build.mjs`.
+- `scripts/vercel-build.mjs` writes `.vercel/output` (Build Output API v3). Its steps: vite build → `static/`; `prisma generate`; esbuild bundles `server/vercel.js` (with the Prisma client, whose query compiler is base64 wasm, so nothing extra to copy) into `functions/api.func/index.mjs` (ESM with a `require` shim, `pg-native` external, nodejs22.x); routes send `^/api/(.*)` to `/api?__path=$1`, then the filesystem, then `index.html`.
+- `server/vercel.js`: the function handler. It restores `req.url` from `__path`, so it works whether or not Vercel passes the original URL, then calls the Express app.
+- Server changes made for Vercel: `app.set("trust proxy", 1)` when `VERCEL` is set; `prisma.config.ts` wraps `process.loadEnvFile()` in try, since there is no `.env` on Vercel; esbuild is a server devDependency.
+- Env on Vercel: `DATABASE_URL`, `JWT_SECRET`, `INVITE_CODE`. Migrations are **not** run on deploy; run `npm run db:deploy` locally.
+- Tested locally: the build succeeds, and the bundled function served by a node http server answers `/api/tree` → 401, a wrong invite code → 403, and Prisma loads. Not yet deployed to Vercel at the time of writing.
+
+## Commands
+
+| Where  | Command                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------- |
+| server | `npm run dev` (tsx watch), `npm start`, `npm run db:migrate`, `npm run db:generate`, `npm run db:deploy`      |
+| server | seed: `npx tsx --env-file=.env seed.js` (needs `SEED_PASSWORD`; users bsk1/bsk2/ragoad1/ragoad2 @example.com) |
+| client | `npm run dev`, `npm run build`                                                                                |
+
+Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_URL` (pooled), `DIRECT_URL` (migrations), `JWT_SECRET`, `INVITE_CODE`, `PORT` (optional). `config.js` throws if the first three are missing. There are no tests and no linter.
+
+## Data model (`server/prisma/schema.prisma`)
+
+- `User` (email unique, `pass` bcrypt hash, `name` optional). The display name is `label(user)`, which falls back to the part of the email before the @.
+- `Org` (`type`: group | house, `parentId` builds the tree).
+- `Membership` (userId+orgId PK, `role`: owner | admin | member | viewer).
+- `Account` (`orgId`, `ownerId` null means a joint account, `sharing`: private | summary | shared).
+- `Txn` (`accountId`, `date` as a Date, `amount` Decimal(14,2), `direction` in | out, `kind` normal | transfer | interhouse, `counterOrgId`, `category` string).
+- `Category` (custom categories, stored on the **root group**, PK orgId+direction+name). Defaults are hard-coded in `categoryService.DEFAULTS`.
+- `Grant` (userId+orgId, `level` expenses | both): read-only view of another house for a house owner.
+- `OrgLink` (orgId to viewerOrgId, with shareRevenue, shareCosts and shareNet flags): "associate" totals shared with another family.
+- Migrations: init, categories, username, grants. `db/schema.sql` is an **old raw-SQL draft that nothing uses**; Prisma is the source of truth.
+
+## Server architecture
+
+`index.js` → `src/app.js` (json, `/api` routes, static `client/dist`, errorHandler) → `routes/index.js` → `controllers/*` (one-liners using `handle(fn)` from `controllers/handle.js`, which returns `res.json(await fn(req))`) → `services/*` → `db` (`src/db.js`).
+
+- Errors: `fail(status, msg)` in `errors.js` throws. `errorHandler` sends `{error}`. An error with no status is logged and becomes 400 "Check the details and try again". This covers Prisma errors such as bad enums or foreign keys.
+- Auth: `requireAuth` reads `Authorization: Bearer <jwt>` and sets `req.uid`. Tokens expire after 7 days. Register and login are rate-limited (20 per 15 min). Registering needs `INVITE_CODE` and a password of 10+ characters, and creates the group "My family" with the new user as `owner`.
+
+### Permissions (`services/accessService.js`, the core of the app)
+
+- `access(uid)` loads the user's memberships and grants, then only the **family trees containing them** (`treeService.familyOrgs`, never other families' orgs). It builds a `roles` Map from orgId to a list of roles; a role on an org applies to everything `below` it. A grant adds `viewer`, plus `viewall` when the level is `both`.
+- Constants: `SUPER=['owner']`, `ADMIN=['owner','admin']`, `WRITE=['owner','admin','member']`.
+- `need(uid, orgId, allowed = WRITE + viewer)` throws 403, otherwise returns `{orgs, roles}`. `hasRole`, `seesAll` (owner or viewall).
+- Role names: owner = Super Owner, admin = House owner.
+- Tree helpers (`utils/tree.js`, pure): `below(orgs,id)` (self plus descendants), `rootOf`, `withAncestors`. They work in memory on the orgs from `access`.
+- Loading (`services/treeService.js`): `familyOrgs(ids)` walks up to the root groups, then down level by level (a few small queries). `subtreeIds(id)` is an org plus everything below it. **Never call `db.org.findMany()` without a filter.**
+
+### Visibility rules (`services/reportService.js`)
+
+- `visibleTo(uid)`: an account counts if it is not private, or if it is the user's own.
+- `totals(ids, uid, [from,to], all)` takes the org ids to cover (usually `below(orgs, id)` from `need`, or `subtreeIds`). It leaves out `transfer`, and leaves out `interhouse` entries whose counterOrg is inside the view (they cancel out). If `!all`, only expenses plus the user's own income count. It returns `{revenue, costs, net, where}`, and callers reuse `where`. `history(ids, ...)` takes ids the same way.
+- Account sharing: **private** is seen only by its holder. **summary** counts in totals, but its entries are not listed. **shared** has its entries listed, and the Super Owner can add or delete entries on it.
+- `contributions`, `history` (6 months, via `utils/dates.lastMonths`), `spendByCategory`, `getReport` (month plus calendar quarter, using `period(month, 3)`).
+
+### Services, briefly
+
+- `orgService`: listTree, createHouse, moveHouse and removeHouse (SUPER; removeHouse is a cascading transaction that runs children before parents and nulls `counterOrgId` elsewhere), rename (ADMIN).
+- `memberService`: add (ADMIN; naming an `admin` needs SUPER; the user must already be registered), remove (the owner cannot be removed; only SUPER removes an admin; someone who is no longer an admin anywhere loses all their grants).
+- `accountService`: `usableAccount(uid,id)` is the shared check (WRITE on the org; the account must be your own, joint, or not private for the owner). It is also used by txnService, and returns the account plus `mine`, `orgs` and `roles`. create takes `owner` = 'me' | 'joint' | userId (a userId needs SUPER). Only the holder changes sharing; a joint account cannot be private.
+- `txnService`: create (income needs owner or admin; amount must be above 0; it checks the date and `kind`; for `interhouse`, `counterOrgId` must be another org in the **same family that the user has a role on**, and is stored as null for other kinds; the category must exist for the root group), remove.
+- `categoryService`: `categoriesFor(groupId)` returns `{out, in, custom}`. add and remove need SUPER of the root group.
+- `grantService`: give (SUPER, houses only, the target must be an admin somewhere in the same group; upsert), revoke.
+- `linkService`: shareTotals (ADMIN; `viewerOrgId` must be an existing UUID and not the org itself), stopSharing (ADMIN, **one viewerOrgId at a time**; 404 if there is no such link), `sharedBy(orgId)` (lists links for Settings). `sharedWithMe` passes revenue and net on only to an owner on the viewing side.
+- `overviewService.getOverview`: **one payload** for the Overview and Settings screens. It returns flags (`owner`, `superOwner`, `role`, `canAdd`, `canIncome`, `canManage`, `canAddCategory`), totals, people, history, spend, categories, accounts (with usable, canShare, canDelete), entries (max 200, shared accounts or your own only), team, grants, candidates, members ([id, name] pairs) and `links` (associates this org shares with, for owners and admins only: viewerOrgId, name, revenue, costs, net).
+- `importService` and `server/parser.js`: placeholders that throw 501. `parser.js` is an unused duplicate.
+
+### API (all under `/api`; everything except auth needs the token)
+
+```
+POST /auth/register {email,password,code,name}   POST /auth/login {email,password}  -> {token}
+PATCH /me {name}
+GET /tree                    POST /orgs {parentId,name}      PATCH /orgs/:id/parent {parentId}
+PATCH /orgs/:id {name}       DELETE /orgs/:id                GET /orgs/:id?month=YYYY-MM (overview)
+GET /orgs/:id/report?month=
+POST /orgs/:id/members {email,role}            DELETE /orgs/:id/members/:userId
+POST /orgs/:id/grants {userId,level}           DELETE /orgs/:id/grants/:userId
+POST|DELETE /orgs/:id/categories {name,direction}
+POST /orgs/:id/links {viewerOrgId,revenue,costs,net}   DELETE /orgs/:id/links/:viewerOrgId   GET /shared?month=
+POST /orgs/:id/accounts {name,sharing,owner}   PATCH /accounts/:id {name,sharing}   DELETE /accounts/:id
+POST /txns {accountId,direction,amount,date,kind,counterOrgId,category}   DELETE /txns/:id
+POST /import (501)
+```
+
+Successful changes return `{ok:true}`.
+
+## Client architecture (`client/src`)
+
+- `api.js`: `api(path, body, method)` is the only fetch call. The token lives in `localStorage.token`. A non-OK reply throws `Error(data.error)`.
+- `hooks/useWorkspace.js` (`ws`): orgs, sel, data (overview), report, shared, month, view (`Overview` | `Report` | `Settings`), error, `send(...)` (calls the API, then reloads everything) and `confirmDo(msg, fn)`. It reloads when sel, month or view change.
+- `App.jsx`: AuthPage, or Header plus Tree nav plus the current view. Overview is keyed by `sel`.
+- `components/Form.jsx`: generic form. `fields` = `[name, label, options?, type?]`; options are `[value, label]` pairs. An error thrown by onSubmit shows inline, and the form resets on success.
+- `views/Overview.jsx` (add an entry, the entries list, tiles, charts), `views/ReportView.jsx` (printable month and quarter), `views/Settings.jsx` (shows cards by flag) and `views/settings/sections.jsx` (Profile, Rename, Categories, Accounts, People, Houses, Associates (lists `data.links`, each with its own Stop button), SharedViews, DeleteHouse).
+- `components/Charts.jsx` (Legend, Trend, Spend as hand-made SVG or CSS), `Header`, `Tree` (an org whose parent the user can't see is shown at the top level), `AccountRow`.
+- `format.js`: money, rupees, share, same, day, monthShort, change.
+- `client/src/charts.jsx` is a **stale, unused duplicate** of `components/Charts.jsx` plus `format.js`. Nothing imports it.
+- `styles.css`: one file, teal dark theme, print rules for the report.
+- Rule: **the client only shows or hides things based on server flags. All permission logic lives in the server.**
+
+## Conventions
+
+- Comments at the top of each file explain its purpose; JSDoc one-liners sit on exported functions. The style is plain-English, user-facing error messages.
+- New endpoint: put the logic in a service (start with `need(...)`), add a one-line `handle` controller, then register it in `routes/index.js`.
+- Schema change: edit `schema.prisma`, run `npx prisma migrate dev --name x`, then `npm run db:generate`.
+- Not built yet (from the README): statement parsing, splits, budgets, balance sheet, 2FA, editing entries, row-level security, tests.
+
+## Possible issues noticed
+
+Fixed on 2026-12-20: loading every org on each request, stop-sharing removing every link, and an unchecked `counterOrgId`.
+- Since that fix, `access()` makes about 2 queries per tree level, one after another, instead of one query for everything. If latency matters on Neon, a single recursive-CTE `$queryRaw` could replace `familyOrgs`.
+- `removeMember`'s `stillOwner` check removes **all** grants once the user is not an admin anywhere. That is intended, but it is broad.

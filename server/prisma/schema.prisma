@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+datasource db {
+  provider = "postgresql"
+}
+enum OrgType {
+  group
+  house
+}
+enum Role {
+  owner
+  admin
+  member
+  viewer
+}
+enum Sharing {
+  private
+  summary
+  shared
+}
+enum Direction {
+  in
+  out
+}
+enum Kind {
+  normal
+  transfer
+  interhouse
+}
+model User {
+  id          String       @id @default(uuid()) @db.Uuid
+  email       String       @unique
+  pass        String
+  name        String?
+  memberships Membership[]
+  accounts    Account[]
+  grants      Grant[]
+}
+model Org {
+  id       String       @id @default(uuid()) @db.Uuid
+  parentId String?      @db.Uuid
+  parent   Org?         @relation("tree", fields: [parentId], references: [id])
+  children Org[]        @relation("tree")
+  type     OrgType
+  name     String
+  members  Membership[]
+  accounts Account[]
+  shares   OrgLink[]    @relation("source")
+  views    OrgLink[]    @relation("viewer")
+  counter    Txn[]
+  categories Category[]
+  grants     Grant[]
+}
+model Membership {
+  userId String @db.Uuid
+  orgId  String @db.Uuid
+  role   Role
+  user   User   @relation(fields: [userId], references: [id])
+  org    Org    @relation(fields: [orgId], references: [id])
+  @@id([userId, orgId])
+}
+model OrgLink {
+  id           String  @id @default(uuid()) @db.Uuid
+  orgId        String  @db.Uuid
+  viewerOrgId  String  @db.Uuid
+  org          Org     @relation("source", fields: [orgId], references: [id])
+  viewerOrg    Org     @relation("viewer", fields: [viewerOrgId], references: [id])
+  shareRevenue Boolean
+  shareCosts   Boolean
+  shareNet     Boolean
+  @@unique([orgId, viewerOrgId])
+}
+model Account {
+  id      String  @id @default(uuid()) @db.Uuid
+  orgId   String  @db.Uuid
+  ownerId String? @db.Uuid
+  org     Org     @relation(fields: [orgId], references: [id])
+  owner   User?   @relation(fields: [ownerId], references: [id])
+  name    String
+  sharing Sharing
+  txns    Txn[]
+}
+model Txn {
+  id           String    @id @default(uuid()) @db.Uuid
+  accountId    String    @db.Uuid
+  account      Account   @relation(fields: [accountId], references: [id])
+  date         DateTime  @db.Date
+  amount       Decimal   @db.Decimal(14, 2)
+  direction    Direction
+  kind         Kind
+  counterOrgId String?   @db.Uuid
+  counterOrg   Org?      @relation(fields: [counterOrgId], references: [id])
+  category     String?
+  @@index([accountId, date])
+}
+model Category {
+  orgId     String    @db.Uuid
+  org       Org       @relation(fields: [orgId], references: [id])
+  direction Direction
+  name      String
+  @@id([orgId, direction, name])
+}
+enum GrantLevel {
+  expenses
+  both
+}
+// A Super Owner lets a house owner view another house, read only.
+model Grant {
+  userId String     @db.Uuid
+  orgId  String     @db.Uuid
+  level  GrantLevel
+  user   User       @relation(fields: [userId], references: [id])
+  org    Org        @relation(fields: [orgId], references: [id])
+  @@id([userId, orgId])
+}
