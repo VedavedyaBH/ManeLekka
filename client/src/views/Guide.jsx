@@ -244,7 +244,12 @@ export default function Guide({ ws }) {
                         carry a Balance sheet tag). Everyone with an account sees their own; only owners see the whole house's. The Report
                         adds it under the income statement, at the end of the month and the quarter. Set each account's starting balance there, then add investments and loans and link each to
                         a category. Money put in under the linked category (for example Investments or Loan payment) moves into
-                        that investment or pays off that loan.
+                        that investment or pays off that loan. When you add one, enter what it is worth (or what you owe) today:
+                        the entries already in its category are part of that figure, so they are not counted twice. If entries
+                        in a category like Investments are not linked to anything yet, the Balance sheet lists them under Not
+                        on the balance sheet yet, with a button to add one. To track several kinds of investment (or several
+                        loans) separately, add a category for each in Settings, link one to each, and set up rules to file
+                        each payment under the right one.
                     </li>
                     <li>
                         <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when money goes
