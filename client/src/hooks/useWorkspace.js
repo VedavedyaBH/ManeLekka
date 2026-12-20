@@ -1,5 +1,6 @@
 // Everything the signed-in screens share: the org tree, the selected org, the month, the current
 // view, and the data for it. Views read this object and call `send` after changing something.
+import { setHome } from "../format.js";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
@@ -36,6 +37,7 @@ export function useWorkspace(enabled) {
             setSel(id);
             if (id) {
                 const overview = await api(`/orgs/${id}?month=${month}&scope=${scope}`);
+                setHome(overview.currency); // every amount on screen is in the family's home currency
                 setData(overview);
                 if (view === "Report")
                     setReport(await api(`/orgs/${id}/report?month=${month}&scope=${scope}`));

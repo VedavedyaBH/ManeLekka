@@ -6,7 +6,7 @@
 // The figures come from the server (netWorthService); this screen only lays them out and edits the inputs.
 import Form from "../components/Form.jsx";
 import RowMenu from "../components/RowMenu.jsx";
-import { day, money, rupees } from "../format.js";
+import { day, money, moneyIn, rupees, homeCurrency } from "../format.js";
 import { useEffect, useRef, useState } from "react";
 
 const TYPE = {
@@ -217,7 +217,11 @@ export default function BalanceSheet({ ws }) {
                     What each account holds: the closing balance of its latest imported statement (or the starting balance you
                     set), plus every entry since. Income {rupees(sheet.earned)} and expenses {rupees(sheet.spent)} recorded so far.
                 </p>
-                {sheet.accounts.map((a) => (
+                {sheet.accounts.map((a) => {
+                    // an account in another currency: its own balance, and what that is worth at today's rate
+                    const foreign = a.currency && a.currency !== homeCurrency();
+                    const own = (n) => (foreign ? moneyIn(n, a.currency) : rupees(n));
+                    return (
                     <div className="sheet-row" key={a.id}>
                         <div>
                             <b>{a.name}</b>
@@ -225,20 +229,22 @@ export default function BalanceSheet({ ws }) {
                                 {a.owner} ·{" "}
                                 {a.statement
                                     ? `matches its statement of ${day(a.statement)}, plus entries since`
-                                    : `starting balance ${rupees(a.opening)}, plus entries`}
+                                    : `starting balance ${own(a.opening)}, plus entries`}
+                                {foreign && ` · ${moneyIn(a.balance, a.currency)} at ${a.rate || "no rate yet"}`}
                             </small>
                         </div>
-                        <span className="sheet-amt">{money(a.balance)}</span>
+                        <span className="sheet-amt">{money(foreign ? a.value : a.balance)}</span>
                         {a.canEdit && !a.statement && (
                             <Form
                                 toggle="Set"
                                 action="Save"
                                 onSubmit={(v) => ws.send(`/accounts/${a.id}/opening`, v, "PATCH")}
-                                fields={[["opening", "Starting balance", null, "number", a.opening]]}
+                                fields={[["opening", foreign ? `Starting balance in ${a.currency}` : "Starting balance", null, "number", a.opening]]}
                             />
                         )}
                     </div>
-                ))}
+                    );
+                })}
             </section>
 
             <Unlinked sheet={sheet} onLink={(u) => setPrefill({ type: u.type, category: u.category })} />

@@ -5,7 +5,7 @@ import { api } from "../api.js";
 import Modal from "../components/Modal.jsx";
 import ImportStatement from "../components/ImportStatement.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
-import { money, rupees, share, same, day, change } from "../format.js";
+import { money, moneyIn, rupees, share, same, day, change } from "../format.js";
 import { parseEntry } from "../quickAdd.js";
 
 /** Square tiles: revenue / expenses / net (depending on what this user may see) and where it went, then the six-month chart. */
@@ -118,6 +118,9 @@ function Tiles({ data, ws }) {
 function AddEntry({ ws, kind, close }) {
     const { data, others, send, sel } = ws;
     const usable = data.accounts.filter((a) => a.usable);
+    // accounts in another currency: the amount is in the account's currency, converted at that day's rate
+    // unless a rate is typed here
+    const foreign = [...new Set(usable.map((a) => a.currency).filter((c) => c && c !== data.currency))];
     return (
         <section className="card">
             <h2>Add {kind === "in" ? "income" : "expense"}</h2>
@@ -134,10 +137,13 @@ function AddEntry({ ws, kind, close }) {
                         [
                             "accountId",
                             "Account",
-                            usable.map((a) => [a.id, `${a.name} (${a.owner})`]),
+                            usable.map((a) => [a.id, accountLabel(a, data.currency)]),
                         ],
                         ["date", "Date", null, "date"],
-                        ["amount", "Amount", null, "number"],
+                        ["amount", foreign.length ? "Amount, in the account's currency" : "Amount", null, "number"],
+                        ...(foreign.length
+                            ? [["rate", `Rate to ${data.currency} for ${foreign.join(" / ")} accounts (blank: that day's rate)`, null, "number"]]
+                            : []),
                         ["category", "Category", same(data.categories[kind])],
                         ["note", "Description (optional)"],
                         [
@@ -171,11 +177,40 @@ function AddEntry({ ws, kind, close }) {
     );
 }
 
-const accountLabel = (a) => `${a.name} (${a.owner})`;
+/** "HDFC savings (Anil)", with the currency when it is not the home one: "Emirates NBD (Anil, AED)". */
+const accountLabel = (a, home) => `${a.name} (${a.owner}${a.currency && a.currency !== home ? `, ${a.currency}` : ""})`;
+
+/**
+ * For an account in another currency: that day's rate, looked up as the account or date changes and editable,
+ * with the home-currency amount it comes to. Calls onRate with the rate to send ("" while unknown).
+ */
+function RateLine({ from, to, date, amount, rate, onRate }) {
+    const [state, setState] = useState(""); // "", "busy", or an error message
+    useEffect(() => {
+        let live = true;
+        setState("busy");
+        api(`/fx?from=${from}&to=${to}&date=${date}`)
+            .then((r) => live && (onRate(String(r.rate)), setState("")))
+            .catch((x) => live && (onRate(""), setState(x.message)));
+        return () => (live = false);
+    }, [from, to, date]); // eslint-disable-line react-hooks/exhaustive-deps
+    const value = Number(amount) * Number(rate);
+    return (
+        <label className="wide rate-line">
+            Rate, 1 {from} in {to}
+            <input type="number" step="any" min="0" value={rate} onChange={(e) => onRate(e.target.value)} placeholder={state === "busy" ? "Looking up..." : "Enter the rate"} required />
+            <small className="dim">
+                {state && state !== "busy" ? state : value > 0 ? `Comes to ${money(value)}` : ""}
+            </small>
+        </label>
+    );
+}
 
 /** The editable confirm card inside the assistant's reply. Nothing is saved until Save is pressed. */
 function DraftCard({ draft, data, usable, onSave, onCancel }) {
     const [v, setV] = useState(draft);
+    const account = usable.find((a) => a.id === v.accountId);
+    const foreign = account?.currency && account.currency !== data.currency ? account.currency : null;
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const set = (key) => (e) => setV({ ...v, [key]: e.target.value });
@@ -215,7 +250,7 @@ function DraftCard({ draft, data, usable, onSave, onCancel }) {
                 <select value={v.accountId} onChange={set("accountId")}>
                     {usable.map((a) => (
                         <option key={a.id} value={a.id}>
-                            {accountLabel(a)}
+                            {accountLabel(a, data.currency)}
                         </option>
                     ))}
                 </select>
@@ -224,6 +259,9 @@ function DraftCard({ draft, data, usable, onSave, onCancel }) {
                 Date
                 <input type="date" value={v.date} onChange={set("date")} required />
             </label>
+            {foreign && (
+                <RateLine from={foreign} to={data.currency} date={v.date} amount={v.amount} rate={v.rate ?? ""} onRate={(rate) => setV((o) => ({ ...o, rate }))} />
+            )}
             <label className="wide">
                 Description
                 <input value={v.note} onChange={set("note")} maxLength={200} placeholder="Optional, e.g. vegetables from the market" />
@@ -311,9 +349,12 @@ function QuickAdd({ ws }) {
             note: v.note,
             direction: v.direction,
             kind: "normal",
+            rate: v.rate,
         });
         localStorage.lastAccount = v.accountId;
-        const what = `${rupees(Number(v.amount))} ${v.direction === "in" ? "income" : "expense"} for ${v.category}`;
+        const cur = usable.find((a) => a.id === v.accountId)?.currency;
+        const shown = cur && cur !== data.currency ? moneyIn(Number(v.amount), cur) : rupees(Number(v.amount));
+        const what = `${shown} ${v.direction === "in" ? "income" : "expense"} for ${v.category}`;
         finish(id, `Saved: ${what}${v.note ? `, "${v.note}"` : ""}.`, {
             id: Date.now(),
             from: "bot",
@@ -454,6 +495,7 @@ function EntryDetails({ t, ws, close }) {
         ["Date", longDay(t.date)],
         ["Category", t.category || "Other"],
         ["Description", t.note || <span className="dim">No description</span>],
+        t.orig && ["In " + t.orig.currency, `${moneyIn(t.orig.amount, t.orig.currency)} at ${t.orig.rate} each`],
         ["Account", `${t.account} (${t.holder})`],
         t.imported && ["Imported", `${t.imported.source || "From a statement"}, on ${day(t.imported.at)}`],
         ["House", t.house],
@@ -556,14 +598,36 @@ function Pager({ page, pages, setPage, count }) {
     );
 }
 
+const DIRS = [["all", "All"], ["in", "Income"], ["out", "Expenses"]];
+
+/** True when the entry has every word of the search in its category, description, account or amount. */
+function matches(t, words) {
+    const hay = [t.category, t.note, t.account, t.holder, t.imported?.source, String(t.amount), t.orig && String(t.orig.amount)]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+    return words.every((w) => hay.includes(w));
+}
+
 function Entries({ ws }) {
     const { data } = ws;
     const [open, setOpen] = useState(null);
     const [page, setPage] = useState(0);
-    const pages = Math.ceil(data.entries.length / PAGE);
-    useEffect(() => setPage(0), [ws.month, ws.sel]);
+    // filters: direction, one category, and search words; they apply to this month's entries in the browser
+    const [dir, setDir] = useState("all");
+    const [cat, setCat] = useState("");
+    const [q, setQ] = useState("");
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = data.entries.filter(
+        (t) => (dir === "all" || t.direction === dir) && (!cat || t.category === cat) && (!words.length || matches(t, words)),
+    );
+    const cats = [...new Set(data.entries.filter((t) => dir === "all" || t.direction === dir).map((t) => t.category || "Other"))].sort();
+    const filtered = dir !== "all" || !!cat || words.length > 0;
+    const pages = Math.ceil(list.length / PAGE);
+    useEffect(() => setPage(0), [ws.month, ws.sel, dir, cat, q]);
     const at = Math.min(page, Math.max(0, pages - 1)); // the list can shrink after a delete
-    const shown = data.entries.slice(at * PAGE, (at + 1) * PAGE);
+    const shown = list.slice(at * PAGE, (at + 1) * PAGE);
+    const total = (d) => list.filter((t) => t.direction === d).reduce((s, t) => s + t.amount, 0);
     const turn = (p) => {
         setPage(p);
         document.getElementById("entries")?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -571,7 +635,36 @@ function Entries({ ws }) {
     return (
         <section className="card" id="entries">
             <h2>Income and expenses</h2>
-            {data.entries.length ? (
+            {data.entries.length > 0 && (
+                <div className="entry-filters">
+                    <div className="segmented" role="group" aria-label="Show">
+                        {DIRS.map(([v, label]) => (
+                            <button key={v} type="button" aria-pressed={dir === v} onClick={() => (setDir(v), setCat(""))}>
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category">
+                        <option value="">All categories</option>
+                        {cats.map((c) => (
+                            <option key={c}>{c}</option>
+                        ))}
+                    </select>
+                    <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search descriptions" aria-label="Search entries" />
+                    {filtered && (
+                        <p className="dim filter-sum">
+                            {list.length} of {data.entries.length} entries
+                            {dir !== "out" && total("in") > 0 && <> · income {money(total("in"))}</>}
+                            {dir !== "in" && total("out") > 0 && <> · expenses {money(total("out"))}</>}
+                            {" "}
+                            <button type="button" className="link" onClick={() => (setDir("all"), setCat(""), setQ(""))}>
+                                Clear
+                            </button>
+                        </p>
+                    )}
+                </div>
+            )}
+            {list.length ? (
                 <>
                 <div className="scroll">
                     <table className="entries">
@@ -606,8 +699,8 @@ function Entries({ ws }) {
                                         {t.note && <small className="note-line">{t.note}</small>}
                                     </td>
                                     <td>{t.account}</td>
-                                    <td>{t.direction === "in" && money(t.amount)}</td>
-                                    <td>{t.direction === "out" && money(t.amount)}</td>
+                                    <td>{t.direction === "in" && <Amount t={t} />}</td>
+                                    <td>{t.direction === "out" && <Amount t={t} />}</td>
                                     <td className="chev" aria-hidden="true">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M9 6l6 6-6 6" />
@@ -618,15 +711,23 @@ function Entries({ ws }) {
                         </tbody>
                     </table>
                 </div>
-                <Pager page={at} pages={pages} setPage={turn} count={data.entries.length} />
+                <Pager page={at} pages={pages} setPage={turn} count={list.length} />
                 </>
             ) : (
-                <p>No entries to show for this month.</p>
+                <p>{data.entries.length ? "No entries match these filters." : "No entries to show for this month."}</p>
             )}
             {open && <EntryDetails t={open} ws={ws} close={() => setOpen(null)} />}
         </section>
     );
 }
+
+/** The home-currency amount, with the bank's own amount under it for an account in another currency. */
+const Amount = ({ t }) => (
+    <>
+        {money(t.amount)}
+        {t.orig && <small className="orig">{moneyIn(t.orig.amount, t.orig.currency)}</small>}
+    </>
+);
 
 /** Each person's income and expense for the month and their share of the total. */
 function Contributions({ data }) {

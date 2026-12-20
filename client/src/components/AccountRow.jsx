@@ -5,7 +5,7 @@ import RowMenu from "./RowMenu.jsx";
  * One bank account. Shows name, sharing and holder; "Edit" in the ⋯ menu opens the inputs.
  * Which actions appear depends on what the server says this user may do.
  */
-export default function AccountRow({ a, save, remove }) {
+export default function AccountRow({ a, save, remove, home, currencies = [] }) {
     const [editing, setEditing] = useState(false);
     const [msg, setMsg] = useState("");
     if (!editing)
@@ -14,6 +14,7 @@ export default function AccountRow({ a, save, remove }) {
                 <span>{a.name}</span>
                 <span className="badge">{a.sharing}</span>
                 <span className="badge">{a.owner}</span>
+                {a.currency && a.currency !== home && <span className="badge" title="Entries convert to the home currency at each day's rate">{a.currency}</span>}
                 <RowMenu
                     label={`Actions for ${a.name}`}
                     items={[
@@ -46,6 +47,12 @@ export default function AccountRow({ a, save, remove }) {
             >
                 {["shared", "summary", "private"].map((v) => (
                     <option key={v}>{v}</option>
+                ))}
+            </select>
+            {/* the server only lets it change while the account has no entries */}
+            <select name="currency" aria-label="Currency" defaultValue={a.currency}>
+                {currencies.map(([c]) => (
+                    <option key={c}>{c}</option>
                 ))}
             </select>
             <button>Save</button>

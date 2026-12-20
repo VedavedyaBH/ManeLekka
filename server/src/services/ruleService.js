@@ -1,11 +1,13 @@
 // Import rules: "when money goes out, the description contains 'paytm' and the amount is 5,000, file it under Investments".
 // Kept on the family's root group and applied in the browser while a statement is reviewed (first match wins).
-// The Super Owner manages them, like categories.
+// A rule is for the whole family (the Super Owner manages those, like categories) or for one account (anyone who
+// may use the account and is its house's owner or the Super Owner); an account's own rules are tried first.
 import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { rootOf } from "../utils/tree.js";
-import { need, SUPER } from "./accessService.js";
+import { need, hasRole, SUPER, ADMIN } from "./accessService.js";
 import { categoriesFor } from "./categoryService.js";
+import { usableAccount } from "./accountService.js";
 
 const OPS = { text: ["contains", "starts", "is"], amount: ["is", "between"] };
 const MAX_RULES = 200;
@@ -18,6 +20,7 @@ const MAX_RULES = 200;
 export const rulesFor = async (groupId) =>
     (await db.rule.findMany({ where: { orgId: groupId }, orderBy: { createdAt: "asc" } })).map((r) => ({
         id: r.id,
+        accountId: r.accountId, // null: the whole family
         direction: r.direction,
         category: r.category,
         kind: r.kind,
@@ -75,27 +78,43 @@ async function readRule(root, body) {
     return { ...match, direction, category: body.category, kind };
 }
 
+/** The root group, once the user may manage a rule for that account (null: a family rule, Super Owner only). */
+async function ruleRoot(uid, orgId, accountId) {
+    if (!accountId) return superRoot(uid, orgId);
+    const account = await usableAccount(uid, accountId);
+    if (!hasRole(account.roles, account.orgId, ADMIN)) fail(403, "Only house owners can add rules for an account");
+    return rootOf(account.orgs, account.orgId);
+}
+
+/** Who may change this rule: the Super Owner for a family rule, a house owner using the account for an account rule. */
+export const canEditRule = (rule, isSuperRoot, usableAdminAccounts) =>
+    rule.accountId ? usableAdminAccounts.has(rule.accountId) : isSuperRoot;
+
 export async function addRule(uid, orgId, body) {
-    const root = await superRoot(uid, orgId);
+    const accountId = body.accountId || null;
+    const root = await ruleRoot(uid, orgId, accountId);
     const data = await readRule(root, body);
     if ((await db.rule.count({ where: { orgId: root.id } })) >= MAX_RULES) fail(400, `Up to ${MAX_RULES} rules`);
-    await db.rule.create({ data: { orgId: root.id, ...data } });
+    await db.rule.create({ data: { orgId: root.id, accountId, ...data } });
     return { ok: true };
 }
 
-/** Changes a rule in place (it keeps its place in the order). */
+/** Changes a rule in place (it keeps its place in the order). Moving it to another account needs rights on both. */
 export async function updateRule(uid, id, body) {
     const rule = await db.rule.findUnique({ where: { id } });
     if (!rule) fail(404, "That rule is gone");
-    const root = await superRoot(uid, rule.orgId);
-    await db.rule.update({ where: { id }, data: await readRule(root, body) });
+    await ruleRoot(uid, rule.orgId, rule.accountId);
+    const accountId = body.accountId === undefined ? rule.accountId : body.accountId || null;
+    const root = await ruleRoot(uid, rule.orgId, accountId);
+    if (root.id !== rule.orgId) fail(400, "Choose an account in this family");
+    await db.rule.update({ where: { id }, data: { accountId, ...(await readRule(root, body)) } });
     return { ok: true };
 }
 
 export async function removeRule(uid, id) {
     const rule = await db.rule.findUnique({ where: { id } });
     if (!rule) fail(404, "That rule is already gone");
-    await superRoot(uid, rule.orgId);
+    await ruleRoot(uid, rule.orgId, rule.accountId);
     await db.rule.delete({ where: { id } });
     return { ok: true };
 }

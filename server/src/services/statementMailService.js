@@ -7,7 +7,7 @@ import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { config } from "../config.js";
 import { mailReady, sendStatement } from "../mailer.js";
-import { below } from "../utils/tree.js";
+import { below, rootOf } from "../utils/tree.js";
 import { label } from "../utils/labels.js";
 import { access, ADMIN } from "./accessService.js";
 import { getReport } from "./reportService.js";
@@ -88,14 +88,20 @@ async function targets(uid, scopePref) {
     }
     return list
         .filter((t) => !list.some((o) => o !== t && o.scope === t.scope && o.orgId !== t.orgId && below(orgs, o.orgId).includes(t.orgId)))
-        .map((t) => ({ ...t, name: orgs.find((o) => o.id === t.orgId)?.name ?? "Your house" }));
+        .map((t) => ({ ...t, name: orgs.find((o) => o.id === t.orgId)?.name ?? "Your house", currency: rootOf(orgs, t.orgId).currency ?? "INR" }));
 }
 
 // ---- the email ----------------------------------------------------------------------------------------------
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const inr = (n) =>
-    (Number(n) < 0 ? "−" : "") + "₹" + Math.abs(Number(n || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// amounts in a currency: "₹1,23,456.00" for rupees (Indian grouping), "$1,234.00" or "AED 1,234.00" otherwise
+const fmt = (n, cur) => {
+    const v = Number(n || 0);
+    const body = new Intl.NumberFormat(cur === "INR" ? "en-IN" : "en-US", { style: "currency", currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(v));
+    return (v < 0 ? "−" : "") + body;
+};
+let home = "INR"; // the home currency of the part being rendered (render is synchronous, so set at its start)
+const inr = (n) => fmt(n, home);
 const monthName = (key) => {
     const [y, m] = key.split("-").map(Number);
     return `${MONTHS[m - 1]} ${y}`;
@@ -117,6 +123,7 @@ const h3 = (t) => `<h3 style="margin:18px 0 4px;font-size:15px;color:#1f5f52">${
 
 /** One statement (a month or a quarter) of one org, as HTML and plain text. */
 function render(t, part, balance, title, owner) {
+    home = t.currency;
     const lines = (dir) => part.lines.filter((l) => l.direction === dir).sort((a, b) => b.amount - a.amount);
     const html = [`<h2 style="margin:28px 0 2px;font-size:18px">${esc(t.name)}${t.scope === "mine" ? " (your accounts)" : ""}</h2>`,
         `<p style="margin:0 0 8px;color:#5b6b67;font-size:13px">${esc(title)}</p>`];
@@ -141,7 +148,8 @@ function render(t, part, balance, title, owner) {
     if (balance) {
         html.push(h3(`Balance sheet at ${dayName(balance.at)}`));
         const b = [row("Cash and bank", balance.cash)];
-        for (const a of balance.accounts) b.push(row(a.name, a.balance, false, true));
+        // an account in another currency shows its own balance by its name, and its home-currency value as the amount
+        for (const a of balance.accounts) b.push(row(a.currency && a.currency !== home ? `${a.name} (${fmt(a.balance, a.currency)})` : a.name, a.value ?? a.balance, false, true));
         for (const h of balance.holdings.filter((x) => x.type === "asset")) b.push(row(`Investment: ${h.name}`, h.value));
         for (const h of balance.holdings.filter((x) => x.type === "liability")) b.push(row(`Borrowing: ${h.name}`, -h.value));
         b.push(row("Net assets (book value)", balance.total, true));

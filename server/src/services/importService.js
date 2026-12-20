@@ -8,6 +8,7 @@ import { hasRole, ADMIN } from "./accessService.js";
 import { usableAccount } from "./accountService.js";
 import { categoriesFor } from "./categoryService.js";
 import { balancesFor } from "./netWorthService.js";
+import { convert, homeOf, rateOn } from "./fxService.js";
 
 const MAX_ROWS = 500;
 const NOTE_MAX = 200;
@@ -46,16 +47,16 @@ export async function importEntries(uid, body) {
         return { date: r.date, amount: amount.toFixed(2), direction, kind, category: r.category, note: note || null };
     });
 
-    // skip what is already there: each existing entry cancels one matching row
+    // skip what is already there: each existing entry cancels one matching row (amounts as the bank shows them)
     const dates = clean.map((r) => r.date).sort();
     const existing = await db.txn.findMany({
         where: { accountId: account.id, date: { gte: new Date(dates[0]), lte: new Date(dates.at(-1)) } },
-        select: { date: true, amount: true, direction: true },
+        select: { date: true, amount: true, origAmount: true, direction: true },
     });
     const key = (date, amount, direction) => `${date}|${Number(amount).toFixed(2)}|${direction}`;
     const seen = new Map();
     for (const t of existing) {
-        const k = key(t.date.toISOString().slice(0, 10), t.amount, t.direction);
+        const k = key(t.date.toISOString().slice(0, 10), t.origAmount ?? t.amount, t.direction);
         seen.set(k, (seen.get(k) ?? 0) + 1);
     }
     const fresh = clean.filter((r) => {
@@ -76,6 +77,18 @@ export async function importEntries(uid, body) {
         const added = fresh.filter((r) => r.date <= closing.date).reduce((s, r) => s + (r.direction === "in" ? 1 : -1) * Number(r.amount), 0);
         was = Math.round((before + added) * 100) / 100;
     }
+    // an account in another currency: each day's rate, looked up once per day
+    const home = homeOf(orgs, account.orgId);
+    const rates = new Map();
+    if (account.currency !== home)
+        for (const d of new Set(fresh.map((r) => r.date))) {
+            const r = await rateOn(account.currency, home, d);
+            if (!r) fail(502, `Could not look up ${account.currency} rates just now. Try again in a while.`);
+            rates.set(d, r);
+        }
+    const stored = await Promise.all(
+        fresh.map(async (r) => ({ ...r, ...(await convert(r.amount, account.currency, home, r.date, rates.get(r.date))) })),
+    );
     const source = String(body.source ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null; // "HDFC Bank card statement"
     const batch = await db.$transaction(async (tx) => {
         const b = await tx.importBatch.create({
@@ -83,7 +96,7 @@ export async function importEntries(uid, body) {
         });
         if (fresh.length)
             await tx.txn.createMany({
-                data: fresh.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null, importId: b.id })),
+                data: stored.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null, importId: b.id })),
             });
         return b;
     });

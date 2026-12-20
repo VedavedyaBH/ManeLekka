@@ -91,7 +91,7 @@ export default function Form({ fields, action, onSubmit, toggle, onCancel }) {
                         type={type || "text"}
                         defaultValue={value}
                         autoFocus={!!toggle && i === 0}
-                        step="0.01"
+                        step="any"
                     />
                 ),
             )}

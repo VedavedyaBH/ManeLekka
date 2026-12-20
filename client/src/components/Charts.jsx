@@ -1,6 +1,6 @@
 // Small hand-drawn SVG charts, so no chart library is needed.
 import { useLayoutEffect, useRef, useState } from "react";
-import { rupees, monthShort } from "../format.js";
+import { rupees, monthShort, homeCurrency } from "../format.js";
 
 /** Colour key. `owner` = the income line is shown too. `full` = labelled version for the printed report. */
 export const Legend = ({ owner, full }) =>
@@ -16,12 +16,17 @@ export const Legend = ({ owner, full }) =>
         </span>
     );
 
-const compact = new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    notation: "compact",
-    maximumFractionDigits: 1,
-});
+// "₹1.2L"-style axis labels, in the family's home currency
+const compactFormats = new Map();
+const compactFor = (code) => {
+    if (!compactFormats.has(code))
+        compactFormats.set(
+            code,
+            new Intl.NumberFormat(code === "INR" ? "en-IN" : "en-US", { style: "currency", currency: code, notation: "compact", maximumFractionDigits: 1 }),
+        );
+    return compactFormats.get(code);
+};
+const compact = { format: (n) => compactFor(homeCurrency()).format(n) };
 
 /** A round top for the y-axis: 1, 2, 2.5 or 5 times a power of ten. */
 function niceMax(v) {

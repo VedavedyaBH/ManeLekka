@@ -1,13 +1,26 @@
 // Small helpers for showing numbers, dates and dropdown options.
-const currency = (digits) =>
-    new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR",
-        maximumFractionDigits: digits,
-    });
+// Amounts are in the family's home currency, which the overview sends; useWorkspace sets it with setHome.
+let HOME = "INR";
+/** Sets the home currency every money() call uses ("INR", "USD"...). */
+export const setHome = (code) => {
+    if (code) HOME = code;
+};
+export const homeCurrency = () => HOME;
+const formats = new Map();
+const currency = (digits, code = HOME) => {
+    const key = `${code}|${digits}`;
+    if (!formats.has(key))
+        formats.set(
+            key,
+            new Intl.NumberFormat(code === "INR" ? "en-IN" : "en-US", { style: "currency", currency: code, maximumFractionDigits: digits }),
+        );
+    return formats.get(key);
+};
 
 /** ₹1,23,456.00. `null` means the server hid the number from this user. */
 export const money = (n) => (n == null ? "Hidden" : currency(2).format(n));
+/** An amount in another currency: "$1,200.00", "AED 450.00". */
+export const moneyIn = (n, code) => currency(2, code).format(n);
 /** Whole rupees, for the small tiles. */
 export const rupees = (n) => (n == null ? "Hidden" : currency(0).format(n));
 /** n as a percentage of total, e.g. "40%". */

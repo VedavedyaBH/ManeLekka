@@ -1,4 +1,5 @@
 // Every endpoint in one place. Who may call each one is enforced in the matching service.
+import * as fx from "../controllers/fxController.js";
 import { Router } from "express";
 import { authLimiter, importLimiter, requireAuth } from "../middleware/auth.js";
 import * as auth from "../controllers/authController.js";
@@ -39,6 +40,8 @@ r.get("/tree", org.tree);
 r.post("/orgs", org.createHouse); // Super Owner
 r.patch("/orgs/:id/parent", org.moveHouse); // Super Owner
 r.patch("/orgs/:id", org.rename); // Super Owner or house owner
+r.patch("/orgs/:id/currency", fx.setHome); // the family's home currency: Super Owner, before any entries
+r.get("/fx", fx.rate); // ?from=USD&to=INR&date=2026-12-01 -> {rate, date}
 r.delete("/orgs/:id", org.removeHouse); // Super Owner
 r.get("/orgs/:id", org.overview); // everything the Overview and Settings screens need
 r.get("/orgs/:id/trend", org.trend); // ?month=YYYY-MM&step=week|month|quarter
@@ -79,7 +82,7 @@ r.post("/orgs/:id/holdings", nw.addHolding); // house owners
 r.patch("/holdings/:id", nw.updateHolding);
 r.delete("/holdings/:id", nw.removeHolding);
 
-// Import rules (Super Owner); the list comes with the overview
+// Import rules (family: Super Owner; one account: its house owner); the list comes with the overview
 r.post("/orgs/:id/rules", nw.addRule);
 r.patch("/rules/:id", nw.updateRule);
 r.delete("/rules/:id", nw.removeRule);

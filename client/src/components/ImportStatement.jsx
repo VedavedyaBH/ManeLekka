@@ -3,7 +3,7 @@
 // entry found is listed for review, and only the ticked ones are sent, to POST /txns/import.
 import { useState } from "react";
 import { PasswordField } from "./Form.jsx";
-import { money, day } from "../format.js";
+import { money, moneyIn, day } from "../format.js";
 import { firstRule } from "../statement/rules.js";
 import { guessCategory } from "../quickAdd.js";
 
@@ -71,23 +71,9 @@ export default function ImportStatement({ ws, close }) {
                 throw new Error("No entries found in this file. It may be a scanned image, or a layout this reader doesn't know yet.");
             setFound({ kind: st.kind, bank: st.bank, closing: st.closing });
             setUseClosing(true);
-            setRows(
-                st.rows.map((r, id) => {
-                    // the family's own rules (Rules screen) come first, then the automatic guess
-                    const rule = firstRule(data.rules, { texts: [r.original, r.description], amount: r.amount, direction: r.direction });
-                    const usableRule = rule && names(r.direction).includes(rule.category) ? rule : null;
-                    const type = usableRule ? (usableRule.kind === "transfer" ? "transfer" : r.direction) : r.transfer ? "transfer" : r.direction;
-                    return {
-                        ...r,
-                        id,
-                        type,
-                        ruled: !!usableRule,
-                        pick: !(type === "in" && !data.canIncome),
-                        category: usableRule ? usableRule.category : guess(`${r.description} ${r.original}`, r.direction),
-                    };
-                }),
-            );
-            setAccountId(pickAccount(st));
+            const acc = pickAccount(st);
+            setRows(st.rows.map((r, id) => ({ ...r, id, ...decide(r, acc) })));
+            setAccountId(acc);
         } catch (e) {
             setError(e.message);
         } finally {
@@ -95,11 +81,33 @@ export default function ImportStatement({ ws, close }) {
         }
     }
 
+    /**
+     * Type, category and tick for a statement row going into account `acc`: that account's own rules first, then
+     * the family's (Rules screen), then the automatic guess.
+     */
+    function decide(r, acc) {
+        const list = [...(data.rules || []).filter((x) => x.accountId === acc), ...(data.rules || []).filter((x) => !x.accountId)];
+        const rule = firstRule(list, { texts: [r.original, r.description], amount: r.amount, direction: r.direction });
+        const usableRule = rule && names(r.direction).includes(rule.category) ? rule : null;
+        const type = usableRule ? (usableRule.kind === "transfer" ? "transfer" : r.direction) : r.transfer ? "transfer" : r.direction;
+        return {
+            type,
+            ruled: !!usableRule,
+            pick: !(type === "in" && !data.canIncome),
+            category: usableRule ? usableRule.category : guess(`${r.description} ${r.original}`, r.direction),
+        };
+    }
+    // another account can have its own rules: rows not changed by hand are decided again
+    const chooseAccount = (acc) => {
+        setAccountId(acc);
+        setRows((list) => list.map((r) => (r.touched ? r : { ...r, ...decide(r, acc) })));
+    };
+
     const edit = (id, patch) =>
         setRows((list) =>
             list.map((r) => {
                 if (r.id !== id) return r;
-                const next = { ...r, ...patch };
+                const next = { ...r, ...patch, touched: true };
                 if (patch.type) {
                     if (patch.type !== "transfer") next.direction = patch.type;
                     if (!names(dirOf(next)).includes(next.category)) next.category = guess(`${next.description} ${next.original}`, dirOf(next));
@@ -111,6 +119,9 @@ export default function ImportStatement({ ws, close }) {
 
     const chosen = rows.filter((r) => r.pick);
     const target = usable.find((a) => a.id === accountId);
+
+    // amounts read from the statement are in the account's own currency
+    const amt = (n) => (target?.currency && target.currency !== data.currency ? moneyIn(n, target.currency) : money(n));
     const closing = found?.closing && target?.canSetBalance ? found.closing : null;
     const sum = (type) => chosen.filter((r) => r.type === type).reduce((s, r) => s + r.amount, 0);
 
@@ -162,9 +173,9 @@ export default function ImportStatement({ ws, close }) {
                     </p>
                     {result.balance && result.undone === undefined && (
                         <p className="dim">
-                            The account's balance now matches the statement: {money(result.balance.closing)} on {day(result.balance.date)}.
+                            The account's balance now matches the statement: {amt(result.balance.closing)} on {day(result.balance.date)}.
                             {Math.abs(result.balance.closing - result.balance.was) >= 0.01
-                                ? ` Before this, the app had ${money(result.balance.was)} for that day, ${money(Math.abs(result.balance.closing - result.balance.was))} ${result.balance.closing > result.balance.was ? "less" : "more"} than the statement.`
+                                ? ` Before this, the app had ${amt(result.balance.was)} for that day, ${amt(Math.abs(result.balance.closing - result.balance.was))} ${result.balance.closing > result.balance.was ? "less" : "more"} than the statement.`
                                 : " The entries recorded already added up to it."}
                         </p>
                     )}
@@ -266,19 +277,25 @@ export default function ImportStatement({ ws, close }) {
                     </p>
                     <label className="import-account">
                         <span>Add to account</span>
-                        <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                        <select value={accountId} onChange={(e) => chooseAccount(e.target.value)}>
                             {usable.map((a) => (
                                 <option key={a.id} value={a.id}>
-                                    {a.name} ({a.owner})
+                                    {a.name} ({a.owner}{a.currency && a.currency !== data.currency ? `, ${a.currency}` : ""})
                                 </option>
                             ))}
                         </select>
                     </label>
+                    {target?.currency && target.currency !== data.currency && (
+                        <p className="dim">
+                            This account is in {target.currency}: the amounts below are read as {target.currency}, and each
+                            day's entries are converted to {data.currency} at that day's rate.
+                        </p>
+                    )}
                     {closing && (
                         <label className="select-all import-closing">
                             <input type="checkbox" checked={useClosing} onChange={(e) => setUseClosing(e.target.checked)} />
                             <span>
-                                Set this account's balance from the statement: {money(closing.balance)} at the end of {day(closing.date)}
+                                Set this account's balance from the statement: {amt(closing.balance)} at the end of {day(closing.date)}
                             </span>
                         </label>
                     )}
@@ -346,16 +363,16 @@ export default function ImportStatement({ ws, close }) {
                                                 ))}
                                             </select>
                                         </td>
-                                        <td className={"amt " + r.type}>{money(r.amount)}</td>
+                                        <td className={"amt " + r.type}>{amt(r.amount)}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
                     <p className="dim import-sum">
-                        {chosen.length} selected: {money(sum("out"))} expenses
-                        {data.canIncome && `, ${money(sum("in"))} income`}
-                        {sum("transfer") > 0 && `, ${money(sum("transfer"))} in transfers`}. Transfers, such as paying the card bill, are saved but left out of totals.
+                        {chosen.length} selected: {amt(sum("out"))} expenses
+                        {data.canIncome && `, ${amt(sum("in"))} income`}
+                        {sum("transfer") > 0 && `, ${amt(sum("transfer"))} in transfers`}. Transfers, such as paying the card bill, are saved but left out of totals.
                     </p>
                     <span className="error">{error}</span>
                     <div className="form-actions">
