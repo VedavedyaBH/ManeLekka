@@ -10,9 +10,9 @@ import { parseEntry } from "../quickAdd.js";
 
 /** Square tiles: revenue / expenses / net (depending on what this user may see) and where it went, then the six-month chart. */
 const STEPS = [
-    ["week", "Weekly", "Last eight weeks"],
-    ["month", "Monthly", "Last six months"],
-    ["quarter", "Quarterly", "Last six quarters"],
+    ["week", "Weekly", "Cash flow, last eight weeks"],
+    ["month", "Monthly", "Cash flow, last six months"],
+    ["quarter", "Quarterly", "Cash flow, last six quarters"],
 ];
 
 /** Income and expense trend, by week, month or quarter. Months come with the overview; the others are fetched. */
@@ -50,6 +50,33 @@ function TrendCard({ ws }) {
     );
 }
 
+/** The balance sheet in one line, for owners. Opens the Balance sheet screen. */
+function BalanceCard({ ws }) {
+    const b = ws.data.balance;
+    return (
+        <section className="card balance-card">
+            <div>
+                <span className="dim">Net assets (book value)</span>
+                <b>{rupees(b.total)}</b>
+            </div>
+            <div className="balance-parts">
+                <span>
+                    Cash and bank <b>{rupees(b.cash)}</b>
+                </span>
+                <span>
+                    Investments <b>{rupees(b.assets)}</b>
+                </span>
+                <span>
+                    Borrowings <b>{rupees(b.liabilities)}</b>
+                </span>
+            </div>
+            <button className="ghost" onClick={() => ws.setView("Balance sheet")}>
+                Balance sheet
+            </button>
+        </section>
+    );
+}
+
 function Tiles({ data, ws }) {
     return (
         <>
@@ -80,6 +107,7 @@ function Tiles({ data, ws }) {
                 <Spend rows={data.spend} />
             </section>
         </div>
+        {data.balance && <BalanceCard ws={ws} />}
         <TrendCard ws={ws} />
         </>
     );
@@ -491,13 +519,52 @@ function EntryDetails({ t, ws, close }) {
 }
 
 /** This month's entries. Tap (or press Enter on) a row to see all its details. */
+const PAGE = 25; // entries per page
+
+/** Page buttons: Previous, a few page numbers around the current one, Next. */
+function Pager({ page, pages, setPage, count }) {
+    if (pages < 2) return null;
+    const near = [...new Set([0, page - 1, page, page + 1, pages - 1])].filter((p) => p >= 0 && p < pages).sort((a, b) => a - b);
+    return (
+        <nav className="pager" aria-label="Pages of entries">
+            <span className="dim">
+                {page * PAGE + 1}–{Math.min(count, (page + 1) * PAGE)} of {count}
+            </span>
+            <button className="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                Previous
+            </button>
+            {near.map((p, i) => (
+                <span key={p}>
+                    {i > 0 && p - near[i - 1] > 1 && <span className="dim gap">…</span>}
+                    <button className="ghost" aria-current={p === page ? "page" : undefined} onClick={() => setPage(p)}>
+                        {p + 1}
+                    </button>
+                </span>
+            ))}
+            <button className="ghost" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
+                Next
+            </button>
+        </nav>
+    );
+}
+
 function Entries({ ws }) {
     const { data } = ws;
     const [open, setOpen] = useState(null);
+    const [page, setPage] = useState(0);
+    const pages = Math.ceil(data.entries.length / PAGE);
+    useEffect(() => setPage(0), [ws.month, ws.sel]);
+    const at = Math.min(page, Math.max(0, pages - 1)); // the list can shrink after a delete
+    const shown = data.entries.slice(at * PAGE, (at + 1) * PAGE);
+    const turn = (p) => {
+        setPage(p);
+        document.getElementById("entries")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
     return (
-        <section className="card">
+        <section className="card" id="entries">
             <h2>Income and expenses</h2>
             {data.entries.length ? (
+                <>
                 <div className="scroll">
                     <table className="entries">
                         <thead>
@@ -511,7 +578,7 @@ function Entries({ ws }) {
                             </tr>
                         </thead>
                         <tbody>
-                            {data.entries.map((t) => (
+                            {shown.map((t) => (
                                 <tr
                                     key={t.id}
                                     tabIndex={0}
@@ -538,6 +605,8 @@ function Entries({ ws }) {
                         </tbody>
                     </table>
                 </div>
+                <Pager page={at} pages={pages} setPage={turn} count={data.entries.length} />
+                </>
             ) : (
                 <p>No entries to show for this month.</p>
             )}

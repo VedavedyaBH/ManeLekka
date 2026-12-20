@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { PasswordField } from "./Form.jsx";
 import { money, day } from "../format.js";
+import { firstRule } from "../statement/rules.js";
 import { guessCategory } from "../quickAdd.js";
 
 const TYPES = [
@@ -61,8 +62,18 @@ export default function ImportStatement({ ws, close }) {
             setFound({ kind: st.kind, bank: st.bank });
             setRows(
                 st.rows.map((r, id) => {
-                    const type = r.transfer ? "transfer" : r.direction;
-                    return { ...r, id, type, pick: !(type === "in" && !data.canIncome), category: guess(`${r.description} ${r.original}`, r.direction) };
+                    // the family's own rules (Rules screen) come first, then the automatic guess
+                    const rule = firstRule(data.rules, { texts: [r.original, r.description], amount: r.amount, direction: r.direction });
+                    const usableRule = rule && names(r.direction).includes(rule.category) ? rule : null;
+                    const type = usableRule ? (usableRule.kind === "transfer" ? "transfer" : r.direction) : r.transfer ? "transfer" : r.direction;
+                    return {
+                        ...r,
+                        id,
+                        type,
+                        ruled: !!usableRule,
+                        pick: !(type === "in" && !data.canIncome),
+                        category: usableRule ? usableRule.category : guess(`${r.description} ${r.original}`, r.direction),
+                    };
                 }),
             );
             setAccountId(pickAccount(st));
@@ -283,6 +294,7 @@ export default function ImportStatement({ ws, close }) {
                                                     onChange={(e) => edit(r.id, { description: e.target.value })}
                                                 />
                                                 {!r.sure && <span className="badge warn">Check</span>}
+                                                {r.ruled && <span className="badge rule" title="Category set by one of your rules">Rule</span>}
                                             </span>
                                             {r.original && r.original !== r.description && (
                                                 <small className="import-original" title="As written in the statement">

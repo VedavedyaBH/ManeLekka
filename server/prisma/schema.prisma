@@ -56,6 +56,8 @@ model Org {
   counter    Txn[]
   categories Category[]
   grants     Grant[]
+  holdings   Holding[]
+  rules      Rule[]
 }
 model Membership {
   userId String @db.Uuid
@@ -84,6 +86,7 @@ model Account {
   owner   User?   @relation(fields: [ownerId], references: [id])
   name    String
   sharing Sharing
+  opening Decimal @default(0) @db.Decimal(14, 2) // balance before the first entry in the app, for net worth
   txns    Txn[]
   imports ImportBatch[]
 }
@@ -169,4 +172,38 @@ model InviteRequest {
   expiresAt DateTime?
   createdAt DateTime     @default(now())
   decidedAt DateTime?
+}
+
+enum HoldingType {
+  asset     // investments: buying in the linked category adds to it
+  liability // loans and dues: paying in the linked category reduces it
+}
+
+// An investment or a loan for net worth. Entries in `category` (in the org and below) move its value.
+model Holding {
+  id        String      @id @default(uuid()) @db.Uuid
+  orgId     String      @db.Uuid
+  org       Org         @relation(fields: [orgId], references: [id])
+  type      HoldingType
+  name      String
+  opening   Decimal     @db.Decimal(14, 2) // value (or amount owed) before the entries in the app
+  category  String?
+  createdAt DateTime    @default(now())
+  @@index([orgId])
+}
+
+// A rule for statement imports, kept on the family's root group: when a line matches, use this category and type.
+model Rule {
+  id        String    @id @default(uuid()) @db.Uuid
+  orgId     String    @db.Uuid
+  org       Org       @relation(fields: [orgId], references: [id])
+  field     String    // "text" (description) or "amount"
+  op        String    // text: contains | starts | is;  amount: is | between
+  value     String
+  value2    String?   // upper end for "between"
+  direction Direction // the rule is for expenses (out) or income (in)
+  category  String
+  kind      Kind      @default(normal) // normal or transfer
+  createdAt DateTime  @default(now())
+  @@index([orgId])
 }

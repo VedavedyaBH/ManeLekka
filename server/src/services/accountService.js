@@ -51,6 +51,16 @@ export async function updateAccount(uid, id, body) {
     return { ok: true };
 }
 
+/** Sets the balance the account had before its first entry here (for net worth). The holder, or anyone on a joint one. */
+export async function setOpening(uid, id, body) {
+    const account = await usableAccount(uid, id);
+    if (!account.mine) fail(403, "Only the account holder can set this");
+    const n = Number(body?.opening);
+    if (body?.opening === "" || !Number.isFinite(n) || Math.abs(n) >= 1e12) fail(400, "Enter the starting balance");
+    await db.account.update({ where: { id }, data: { opening: Math.round(n * 100) / 100 } });
+    return { ok: true };
+}
+
 /** Deletes the account and all of its entries. */
 export async function removeAccount(uid, id) {
     const account = await usableAccount(uid, id);

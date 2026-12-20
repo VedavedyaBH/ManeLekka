@@ -14,6 +14,8 @@ const DEFAULTS = {
         "Health",
         "Dining",
         "Support",
+        "Investments",
+        "Loan payment",
         "Other",
     ],
     in: [
@@ -21,6 +23,8 @@ const DEFAULTS = {
         "Freelance",
         "Rent received",
         "Interest",
+        "Investment sold",
+        "Loan received",
         "Support",
         "Other",
     ],

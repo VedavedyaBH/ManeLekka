@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
-export const VIEWS = ["Overview", "Report", "Settings"];
+export const VIEWS = ["Overview", "Balance sheet", "Report", "Rules", "Settings"];
 
 export function useWorkspace(enabled) {
     const [orgs, setOrgs] = useState([]);
     const [sel, setSel] = useState(); // id of the selected org
     const [data, setData] = useState(); // Overview and Settings payload for the selected org
     const [report, setReport] = useState(); // Report payload (only loaded on the Report view)
+    const [sheet, setSheet] = useState(); // Balance sheet payload (only loaded on that view)
     const [shared, setShared] = useState([]); // totals other families share with this user
     const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
     const [view, setView] = useState(VIEWS[0]);
@@ -28,9 +29,12 @@ export function useWorkspace(enabled) {
                 sel || open.find((o) => o.type === "group")?.id || open[0]?.id;
             setSel(id);
             if (id) {
-                setData(await api(`/orgs/${id}?month=${month}`));
+                const overview = await api(`/orgs/${id}?month=${month}`);
+                setData(overview);
                 if (view === "Report")
                     setReport(await api(`/orgs/${id}/report?month=${month}`));
+                // owners only: everyone else gets a short note on that screen instead
+                if (view === "Balance sheet") setSheet(overview.owner ? await api(`/orgs/${id}/balance-sheet`) : undefined);
             }
             setShared(await api("/shared?month=" + month));
             setError("");
@@ -43,6 +47,7 @@ export function useWorkspace(enabled) {
     useEffect(() => {
         if (enabled) {
             setReport();
+            setSheet();
             load();
         }
     }, [enabled, sel, month, view]);
@@ -82,5 +87,6 @@ export function useWorkspace(enabled) {
         setError,
         send,
         confirmDo,
+        sheet,
     };
 }

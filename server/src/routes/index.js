@@ -11,6 +11,7 @@ import * as category from "../controllers/categoryController.js";
 import * as link from "../controllers/linkController.js";
 import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
+import * as nw from "../controllers/netWorthController.js";
 import { importMany, removeImport } from "../controllers/importController.js";
 
 const r = Router();
@@ -65,6 +66,17 @@ r.post("/txns/import", importLimiter, importMany); // entries approved from a st
 r.delete("/imports/:id", removeImport); // undo one statement import
 r.patch("/txns/:id", txn.edit); // category and description
 r.delete("/txns/:id", txn.remove);
+
+// Balance sheet (net worth): starting balances, investments and borrowings
+r.get("/orgs/:id/balance-sheet", nw.get); // owners
+r.patch("/accounts/:id/opening", nw.opening); // account holder
+r.post("/orgs/:id/holdings", nw.addHolding); // house owners
+r.patch("/holdings/:id", nw.updateHolding);
+r.delete("/holdings/:id", nw.removeHolding);
+
+// Import rules (Super Owner); the list comes with the overview
+r.post("/orgs/:id/rules", nw.addRule);
+r.delete("/rules/:id", nw.removeRule);
 
 // App admins (ADMIN_EMAILS): invite requests
 r.get("/admin/invites", invite.list);

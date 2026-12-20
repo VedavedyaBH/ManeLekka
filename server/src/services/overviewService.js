@@ -8,6 +8,8 @@ import { need, hasRole, seesAll, SUPER, WRITE } from "./accessService.js";
 import { categoriesFor } from "./categoryService.js";
 import { sharedBy } from "./linkService.js";
 import { isAppAdmin } from "./inviteService.js";
+import { rulesFor } from "./ruleService.js";
+import { netWorthFor } from "./netWorthService.js";
 import {
     totals,
     contributions,
@@ -67,7 +69,7 @@ export async function getOverview(uid, id, month) {
             import: { select: { id: true, source: true, createdAt: true, _count: { select: { txns: true } } } },
         },
         orderBy: { date: "desc" },
-        take: 200,
+        take: 1000, // the Overview shows them 25 to a page
     });
     const entries = entryRows
         .filter(
@@ -180,6 +182,9 @@ export async function getOverview(uid, id, month) {
         history: await history(ids, uid, month, all),
         spend: await spendByCategory(where),
         categories: await categoriesFor(root.id),
+        // balance sheet headline (owners only: it includes everyone's income)
+        balance: all ? (({ total, cash, assets, liabilities }) => ({ total, cash, assets, liabilities }))(await netWorthFor(orgs, ids, uid, roles)) : null,
+        rules: await rulesFor(root.id), // import rules, applied while a statement is reviewed
         // lists
         accounts,
         entries,

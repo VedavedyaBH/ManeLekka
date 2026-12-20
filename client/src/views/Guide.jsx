@@ -232,6 +232,17 @@ export default function Guide({ ws }) {
                         <Ui>Report</Ui> is a statement for the month and the calendar quarter, category by category.
                         Use your browser's Print to save it as a PDF.
                     </li>
+                    <li>
+                        <Ui>Balance sheet</Ui> (owners) shows net assets (book value): cash and bank, plus investments, minus
+                        borrowings. Set each account's starting balance there, then add investments and loans and link each to
+                        a category. Money put in under the linked category (for example Investments or Loan payment) moves into
+                        that investment or pays off that loan.
+                    </li>
+                    <li>
+                        <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when an expense's
+                        description contains "paytm", file it under Investments. The Super Owner adds them; they apply to the
+                        next import.
+                    </li>
                     <li>Select the family to see everything together, or a house to see just that house.</li>
                 </ol>
             </section>
