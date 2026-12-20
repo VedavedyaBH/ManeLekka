@@ -18,7 +18,9 @@ User-facing docs: `README.md` (roles table, house links), `server/README.md` (se
 - `server/vercel.js`: the function handler. It restores `req.url` from `__path`, so it works whether or not Vercel passes the original URL, then calls the Express app.
 - Server changes made for Vercel: `app.set("trust proxy", 1)` when `VERCEL` is set; `prisma.config.ts` wraps `process.loadEnvFile()` in try, since there is no `.env` on Vercel; esbuild is a server devDependency.
 - Env on Vercel: `DATABASE_URL`, `JWT_SECRET`, `INVITE_CODE`. Migrations are **not** run on deploy; run `npm run db:deploy` locally.
-- Tested locally: the build succeeds, and the bundled function served by a node http server answers `/api/tree` → 401, a wrong invite code → 403, and Prisma loads. Not yet deployed to Vercel at the time of writing.
+- Tested locally: the build succeeds, and the bundled function served by a node http server answers `/api/tree` → 401, a wrong invite code → 403, and Prisma loads. Deployed on 2026-12-20 as Vercel project `manelekka` → https://manelekka.vercel.app (checked live: page, icon, auth errors and a DB lookup all work).
+- To deploy: `vercel deploy --prod` from the repo root. Use the CLI at `$(npm prefix -g)/vercel` (v69); an old v33 in `AppData/Roaming/npm` comes first on PATH and is rejected by Vercel's API. The Git repo is **not** connected, so pushes don't deploy (`vercel git connect` would do that).
+- Production env vars: `DATABASE_URL` and `INVITE_CODE` (copied from server/.env), and `JWT_SECRET` (its own random value, unlike local).
 
 ## Commands
 
