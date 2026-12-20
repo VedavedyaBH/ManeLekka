@@ -28,7 +28,7 @@ export default function App() {
 
   const { data, view } = ws;
   return <>
-    <Header title={data?.project} views={[...VIEWS.filter(v => v !== 'Balance sheet' || data?.owner || data?.hasOwn), ...(data?.appAdmin ? ['Invitations'] : [])]} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
+    <Header title={data?.project} views={VIEWS.filter(v => v !== 'Balance sheet' || data?.owner || data?.hasOwn)} admin={data?.appAdmin} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
     <main className="app">
       <nav><h2>Organisation</h2><Tree orgs={ws.orgs} sel={ws.sel} pick={ws.setSel} /></nav>
       <div>
