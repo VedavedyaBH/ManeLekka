@@ -20,7 +20,9 @@ User-facing docs: `README.md` (roles table, house links), `server/README.md` (se
 - Env on Vercel: `DATABASE_URL`, `JWT_SECRET`, `INVITE_CODE`. Migrations are **not** run on deploy; run `npm run db:deploy` locally.
 - Tested locally: the build succeeds, and the bundled function served by a node http server answers `/api/tree` → 401, a wrong invite code → 403, and Prisma loads. Deployed on 2026-12-20 as Vercel project `manelekka` → https://manelekka.vercel.app (checked live: page, icon, auth errors and a DB lookup all work).
 - To deploy: `vercel deploy --prod` from the repo root. Use the CLI at `$(npm prefix -g)/vercel` (v69); an old v33 in `AppData/Roaming/npm` comes first on PATH and is rejected by Vercel's API. The Git repo is **not** connected, so pushes don't deploy (`vercel git connect` would do that).
-- Production env vars: `DATABASE_URL` and `INVITE_CODE` (copied from server/.env), and `JWT_SECRET` (its own random value, unlike local).
+- Production env vars: `INVITE_CODE` (copied from server/.env), `JWT_SECRET` (its own random value, unlike local) and `DATABASE_URL`.
+- Databases (Neon, both in aws-ap-southeast-1): **dev** = project `ved_postgres` (used by `server/.env`). **Prod** = project `manelekka-prod` (id `bold-star-99064837`, PG 18), created 2026-12-20 with all 4 migrations applied. Prod's `DATABASE_URL` on Vercel must be its pooled string (`neonctl connection-string --project-id bold-star-99064837 --pooled`). For prod migrations: `DIRECT_URL=<prod direct string> npx prisma migrate deploy` in server/. Explicitly set env vars beat `.env` because `process.loadEnvFile` doesn't override them.
+- The function runs in `sin1` (Singapore), set in `.vc-config.json` by the build script, to sit next to Neon.
 
 ## Commands
 

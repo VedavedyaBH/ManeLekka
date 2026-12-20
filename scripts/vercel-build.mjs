@@ -44,6 +44,7 @@ writeFileSync(
         handler: "index.mjs",
         launcherType: "Nodejs",
         maxDuration: 30,
+        regions: ["sin1"], // Singapore, next to the Neon database (aws-ap-southeast-1)
     }),
 );
 
