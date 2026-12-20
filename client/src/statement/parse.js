@@ -93,19 +93,19 @@ const COLUMNS = {
 /** Finds the column header and returns the x centre of each money column it names. */
 export function findColumns(lines) {
     for (let i = 0; i < lines.length; i++) {
-        const text = lines[i].text.toLowerCase();
+        // a header can be stacked over up to three lines ("Transaction" over "Date", "Withdrawal" over "Amount (INR)")
+        const near = lines.slice(i, i + 3).filter((l) => l.page === lines[i].page && lines[i].y - l.y < 18);
+        const text = near.map((l) => l.text).join(" ").toLowerCase();
         // the header names a date, a description and at least one money column
         if (!/date/.test(text) || !/(narration|description|particulars|details|remarks)/.test(text)) continue;
         if (!/(withdraw|debit|deposit|credit|amount|balance|\bdr\b|\bcr\b)/.test(text)) continue;
-        // a header can wrap onto a second line ("Withdrawal" over "Amt.")
-        const near = [lines[i], lines[i + 1]].filter((l) => l && l.page === lines[i].page && Math.abs(l.y - lines[i].y) < 16);
         const cols = {};
         for (const w of near.flatMap(words)) {
             const word = w.str.replace(/[()₹:]/g, "").trim();
             for (const [name, re] of Object.entries(COLUMNS))
                 if (re.test(word) && cols[name] === undefined) cols[name] = (w.x + w.x2) / 2;
         }
-        if (Object.keys(cols).length) return { index: i, cols };
+        if (Object.keys(cols).length) return { index: i + near.length - 1, cols };
     }
     return { index: -1, cols: {} };
 }
@@ -131,38 +131,49 @@ const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt
  * it column by column, so every entry comes out as one line again.
  */
 function entryLines(lines, start) {
-    const out = [];
-    let cur = null;
-    for (let i = start; i < lines.length; i++) {
-        const line = lines[i];
-        const hasAmount = words(line).some((w) => parseAmount(w.str));
-        const close = cur && line.page === cur.page && cur.lastY - line.y < 16;
-        if (!hasAmount && close && !SKIP.test(line.text)) {
-            for (const c of line.cells) {
-                const x2 = c.x + (c.w || 0);
-                let best = null, overlap = -6; // a few points of slack for ragged edges
-                for (const t of cur.cells) {
-                    const o = Math.min(t.x2, x2) - Math.max(t.x, c.x);
-                    if (o > overlap) (best = t), (overlap = o);
-                }
-                const s = c.str.trim();
-                if (best) {
-                    best.str = /[-/]$/.test(best.str.trim()) ? best.str.trim() + s : `${best.str.trim()} ${s}`;
-                    best.x2 = Math.max(best.x2, x2);
-                    best.w = best.x2 - best.x;
-                } else cur.cells.push({ ...c, x2 });
+    const body = lines.slice(start);
+    const anchors = body.filter((l) => words(l).some((w) => parseAmount(w.str)));
+    // Some statements (ICICI passbooks) start each description a few points above the line with the date and
+    // amounts. If most entries have text just above them, that text belongs to them, not to the entry before.
+    const above = anchors
+        .map((a) => body.filter((l) => l.page === a.page && !anchors.includes(l) && l.y > a.y && l.y - a.y <= 8).map((l) => l.y - a.y))
+        .filter((d) => d.length)
+        .map((d) => Math.max(...d));
+    const lead = anchors.length > 1 && above.length >= anchors.length * 0.6 ? Math.max(...above) + 1 : 0;
+
+    const blocks = anchors.map((a) => ({ page: a.page, y: a.y, lastY: a.y, cells: a.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0) })), text: a.text }));
+    const fold = (block, line, before) => {
+        for (const c of line.cells) {
+            const x2 = c.x + (c.w || 0);
+            let best = null, overlap = -6; // a few points of slack for ragged edges
+            for (const t of block.cells) {
+                const o = Math.min(t.x2, x2) - Math.max(t.x, c.x);
+                if (o > overlap) (best = t), (overlap = o);
             }
-            cur.cells.sort((a, b) => a.x - b.x);
-            cur.lastY = line.y;
-            cur.text = cur.cells.map((c) => c.str.trim()).join(" ");
-            continue;
+            const s = c.str.trim(), t = best?.str.trim();
+            if (best) {
+                best.str = before ? `${s} ${t}` : /[-/]$/.test(t) ? t + s : `${t} ${s}`;
+                best.x = Math.min(best.x, c.x);
+                best.x2 = Math.max(best.x2, x2);
+                best.w = best.x2 - best.x;
+            } else block.cells.push({ ...c, x2 });
         }
-        if (hasAmount) {
-            cur = { page: line.page, y: line.y, lastY: line.y, cells: line.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0) })), text: line.text };
-            out.push(cur);
-        } else cur = null;
+        block.cells.sort((a, b) => a.x - b.x);
+        block.text = block.cells.map((c) => c.str.trim()).join(" ");
+    };
+    let k = -1; // index of the block the lines below belong to
+    for (const line of body) {
+        const at = anchors.indexOf(line);
+        if (at >= 0) { k = at; continue; }
+        if (SKIP.test(line.text)) { if (k >= 0) blocks[k].lastY = -Infinity; continue; }
+        const next = blocks[k + 1];
+        if (lead && next && next.page === line.page && line.y > next.y && line.y - next.y <= lead) { fold(next, line, true); continue; }
+        const cur = blocks[k];
+        // a wrapped cell sits right under its entry (or under the text already folded into it)
+        if (cur && line.page === cur.page && cur.lastY - line.y < 16) { fold(cur, line, false); cur.lastY = line.y; }
+        else if (cur) cur.lastY = -Infinity; // anything further down is not part of this entry
     }
-    return out;
+    return blocks;
 }
 
 /** Cleans a description: no long digit runs (card, account or reference numbers), single spaces, at most 200 characters. */
@@ -187,11 +198,13 @@ export function cleanNote(text) {
 export function readStatement(items) {
     const lines = toLines(items);
     const all = lines.map((l) => l.text).join("\n");
-    const kind = CARD.test(all) ? "card" : "bank";
+
     // the bank's name from the top of the first page (descriptions further down name other banks' cards)
     const top = lines.filter((l) => l.page === 1).slice(0, 8).map((l) => l.text).join("\n");
     const bank = BANKS.find(([, re]) => re.test(top))?.[0] ?? null;
     const { index: headerAt, cols } = findColumns(lines);
+    // Withdrawal / Deposit / Balance columns mean a passbook, whatever the fine print mentions
+    const kind = cols.in !== undefined || cols.out !== undefined || cols.balance !== undefined ? "bank" : CARD.test(all) ? "card" : "bank";
     const hasBalance = cols.balance !== undefined;
 
     const rows = [];
