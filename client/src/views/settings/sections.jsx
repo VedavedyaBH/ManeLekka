@@ -1,9 +1,14 @@
 // One small component per card on the Settings screen. Settings.jsx decides which ones a user sees;
 // the server enforces the same rules, so hiding a card here is only for tidiness.
+import { useState } from "react";
 import Form from "../../components/Form.jsx";
 import AccountRow from "../../components/AccountRow.jsx";
-import { api } from "../../api.js";
+import { api, saveToken } from "../../api.js";
 import { same } from "../../format.js";
+
+/** "21 Dec, 3:05 pm" in local time. */
+const until = (d) =>
+    new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export const ProfileSection = ({ ws: { data, send } }) => (
     <section className="card">
@@ -15,6 +20,29 @@ export const ProfileSection = ({ ws: { data, send } }) => (
         />
     </section>
 );
+
+/** Everyone: change your own password. Other devices are signed out; this one stays signed in. */
+export const PasswordSection = () => {
+    const [done, setDone] = useState("");
+    return (
+        <section className="card">
+            <h2>Your password</h2>
+            <Form
+                action="Change password"
+                onSubmit={async (v) => {
+                    setDone("");
+                    saveToken((await api("/me/password", v, "PATCH")).token);
+                    setDone("Password changed. You've been signed out on your other devices.");
+                }}
+                fields={[
+                    ["current", "Current password", null, "password"],
+                    ["password", "New password (10+ characters)", null, "password"],
+                ]}
+            />
+            {done && <p className="ok">{done}</p>}
+        </section>
+    );
+};
 
 export const RenameSection = ({ ws: { org, sel, send } }) => (
     <section className="card">
@@ -134,7 +162,9 @@ export const AccountsSection = ({
 );
 
 /** Members added directly to this org. Only the Super Owner can appoint house owners. */
-export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => (
+export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => {
+    const [reset, setReset] = useState(null); // { name, code, expiresAt } after creating a reset code
+    return (
     <section className="card">
         <h2>People in {org?.name}</h2>
         {data.team.length ? (
@@ -142,6 +172,23 @@ export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => (
                 <div className="row" key={m.userId}>
                     <span>{m.name}</span>
                     <span className="badge">{m.role}</span>
+                    {m.canReset && (
+                        <button
+                            className="ghost"
+                            onClick={() =>
+                                confirmDo(
+                                    `Create a one-time password reset code for ${m.name}? Any earlier code stops working.`,
+                                    async () => {
+                                        setReset(null);
+                                        const r = await api(`/orgs/${sel}/members/${m.userId}/reset-code`, {});
+                                        setReset({ name: m.name, ...r });
+                                    },
+                                )
+                            }
+                        >
+                            Reset password
+                        </button>
+                    )}
                     {m.canRemove && (
                         <button
                             className="ghost"
@@ -164,6 +211,13 @@ export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => (
             ))
         ) : (
             <p>Nobody is added directly here.</p>
+        )}
+        {reset && (
+            <p className="ok">
+                Reset code for {reset.name}: <code className="big">{reset.code}</code>{" "}
+                (works once, until {until(reset.expiresAt)}). Give it to them in person or by phone.
+                They choose "Forgot password?" on the sign-in page and enter it with a new password.
+            </p>
         )}
         <Form
             action="Add person"
@@ -189,7 +243,8 @@ export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => (
             ]}
         />
     </section>
-);
+    );
+};
 
 /** Super Owner only: add a house under the selected org, or move the selected house. */
 export const HousesSection = ({ ws: { org, others, sel, send } }) => (

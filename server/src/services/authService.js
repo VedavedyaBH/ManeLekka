@@ -4,7 +4,8 @@ import { config } from "../config.js";
 import { db } from "../db.js";
 import { fail } from "../errors.js";
 
-const tokenFor = (id) => ({
+/** A 7-day login token for this user. */
+export const tokenFor = (id) => ({
     token: jwt.sign({ id }, config.jwtSecret, { expiresIn: "7d" }),
 });
 

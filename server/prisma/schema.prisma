@@ -34,9 +34,12 @@ model User {
   email       String       @unique
   pass        String
   name        String?
+  // Tokens issued before this moment are rejected (set on every password change or reset).
+  passwordChangedAt DateTime?
   memberships Membership[]
   accounts    Account[]
   grants      Grant[]
+  resetCodes  ResetCode[]
 }
 model Org {
   id       String       @id @default(uuid()) @db.Uuid
@@ -114,4 +117,19 @@ model Grant {
   user   User       @relation(fields: [userId], references: [id])
   org    Org        @relation(fields: [orgId], references: [id])
   @@id([userId, orgId])
+}
+enum ResetPurpose {
+  email // 6-digit code emailed to the user ("Forgot password")
+  owner // one-time code a Super Owner creates for a family member
+}
+// One live code per user and purpose; a new one replaces the old. Stored as an HMAC, never in plain text.
+model ResetCode {
+  userId    String       @db.Uuid
+  purpose   ResetPurpose
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int          @default(0)
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id])
+  @@id([userId, purpose])
 }

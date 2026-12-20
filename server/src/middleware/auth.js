@@ -1,19 +1,34 @@
 import jwt from "jsonwebtoken";
 import rateLimit from "express-rate-limit";
 import { config } from "../config.js";
+import { db } from "../db.js";
 
 /** Slows down password guessing on the login and register routes. */
-export const authLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 20 });
+export const authLimiter = rateLimit({
+    windowMs: 15 * 60e3,
+    limit: 20,
+    message: { error: "Too many tries. Wait 15 minutes and try again." }, // JSON, like every other error
+});
 
-/** Reads the Bearer token and puts the user's id on req.uid. */
-export function requireAuth(req, res, next) {
+/**
+ * Reads the Bearer token and puts the user's id on req.uid. A token issued before the user's
+ * last password change is refused, so changing or resetting a password signs out everywhere else.
+ */
+export async function requireAuth(req, res, next) {
+    const signInAgain = () => res.status(401).json({ error: "Sign in again" });
+    let token;
     try {
-        req.uid = jwt.verify(
-            req.headers.authorization?.slice(7),
-            config.jwtSecret,
-        ).id;
-        next();
+        token = jwt.verify(req.headers.authorization?.slice(7), config.jwtSecret);
     } catch {
-        res.status(401).json({ error: "Sign in again" });
+        return signInAgain();
     }
+    const user = await db.user.findUnique({
+        where: { id: token.id },
+        select: { passwordChangedAt: true },
+    });
+    const changed = user?.passwordChangedAt;
+    if (!user || (changed && token.iat < Math.floor(changed / 1000)))
+        return signInAgain();
+    req.uid = token.id;
+    next();
 }

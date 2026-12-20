@@ -17,11 +17,14 @@ const r = Router();
 // Public: sign in and register (rate limited)
 r.post("/auth/register", authLimiter, auth.register);
 r.post("/auth/login", authLimiter, auth.login);
+r.post("/auth/forgot", authLimiter, auth.forgot); // emails a reset code
+r.post("/auth/reset", authLimiter, auth.reset); // new password with an emailed or Super Owner code
 
 // Everything below needs a valid login token
 r.use(requireAuth);
 
 r.patch("/me", user.renameSelf);
+r.patch("/me/password", authLimiter, user.changeOwnPassword);
 
 // Organisation tree and houses
 r.get("/tree", org.tree);
@@ -35,6 +38,7 @@ r.get("/orgs/:id/report", org.report); // monthly and quarterly statement
 // People
 r.post("/orgs/:id/members", member.add);
 r.delete("/orgs/:id/members/:userId", member.remove);
+r.post("/orgs/:id/members/:userId/reset-code", member.resetCode); // Super Owner
 
 // Shared views of other houses (read only)
 r.post("/orgs/:id/grants", grant.give); // Super Owner

@@ -9,6 +9,8 @@ export async function api(path, body, method = body ? "POST" : "GET") {
         },
     });
     const data = await res.json();
+    // Signed out elsewhere (for example after a password change): go back to the sign-in page.
+    if (res.status === 401 && !path.startsWith("/auth") && localStorage.token) logout();
     if (!res.ok) throw new Error(data.error); // the server always answers errors as { error: 'message' }
     return data;
 }

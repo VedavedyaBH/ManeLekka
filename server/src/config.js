@@ -1,6 +1,7 @@
 // Reads and checks the environment once, so the rest of the code imports plain values.
 // The .env file is loaded by `tsx --env-file=.env` (see the start script in package.json).
-const { DATABASE_URL, JWT_SECRET, INVITE_CODE, PORT } = process.env;
+const { DATABASE_URL, JWT_SECRET, INVITE_CODE, PORT, GMAIL_USER, GMAIL_APP_PASSWORD } =
+    process.env;
 
 if (!DATABASE_URL || !JWT_SECRET || !INVITE_CODE) {
     throw new Error(
@@ -13,4 +14,7 @@ export const config = {
     jwtSecret: JWT_SECRET, // signs login tokens
     inviteCode: INVITE_CODE, // needed to register
     port: PORT || 3000,
+    // Optional: Gmail address and app password for "Forgot password" emails. Without them, that feature is off.
+    gmailUser: GMAIL_USER,
+    gmailAppPassword: GMAIL_APP_PASSWORD?.replace(/\s+/g, ""), // Google shows it in groups of four
 };

@@ -3,6 +3,7 @@ import { useState } from "react";
 import Form from "../components/Form.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
 import { money, rupees, share, same, day, change } from "../format.js";
+import { parseEntry } from "../quickAdd.js";
 
 /** Square tiles: revenue / expenses / net (depending on what this user may see) plus two charts. */
 function Tiles({ data }) {
@@ -92,6 +93,80 @@ function AddEntry({ ws, kind, close }) {
             <button className="ghost" onClick={close}>
                 Cancel
             </button>
+        </section>
+    );
+}
+
+/**
+ * Quick add: type "Spent 300 on groceries", check the filled-in card, save. Rule based (see quickAdd.js);
+ * nothing is saved until the user clicks Save, and the server checks it like any other entry.
+ */
+function QuickAdd({ ws }) {
+    const { data, send } = ws;
+    const [draft, setDraft] = useState(null);
+    const [note, setNote] = useState({ text: "", error: false });
+    const usable = data.accounts.filter((a) => a.usable);
+    if (!usable.length) return null;
+    const read = (e) => {
+        e.preventDefault();
+        const r = parseEntry(new FormData(e.target).get("text"), {
+            categories: data.categories,
+            accounts: usable,
+            canIncome: data.canIncome,
+            lastAccountId: localStorage.lastAccount,
+        });
+        setDraft(r.error ? null : r);
+        setNote(r.error ? { text: r.error, error: true } : { text: "", error: false });
+    };
+    const flip = () => {
+        const direction = draft.direction === "in" ? "out" : "in";
+        const names = data.categories[direction];
+        setDraft({ ...draft, direction, category: names.includes("Other") ? "Other" : names[0], categoryGuessed: true });
+    };
+    return (
+        <section className="card">
+            <h2>Quick add</h2>
+            <form onSubmit={read}>
+                <input
+                    name="text"
+                    maxLength={200}
+                    aria-label="Describe the entry"
+                    placeholder='e.g. "Spent 300 on groceries" or "450 dinner yesterday"'
+                />
+                <button>Read it</button>
+            </form>
+            {note.text && <p className={note.error ? "error" : "ok"}>{note.text}</p>}
+            {draft && (
+                <>
+                    <p>
+                        Check it and save{draft.categoryGuessed ? ". Couldn't tell the category, so pick one" : ""}:
+                    </p>
+                    <Form
+                        key={JSON.stringify(draft)}
+                        action={`Save ${draft.direction === "in" ? "income" : "expense"}`}
+                        onSubmit={async (v) => {
+                            await send("/txns", { ...v, direction: draft.direction, kind: "normal" });
+                            localStorage.lastAccount = v.accountId;
+                            setDraft(null);
+                            setNote({ text: "Saved.", error: false });
+                        }}
+                        fields={[
+                            ["accountId", "Account", usable.map((a) => [a.id, `${a.name} (${a.owner})`]), null, draft.accountId],
+                            ["date", "Date", null, "date", draft.date],
+                            ["amount", "Amount", null, "number", draft.amount],
+                            ["category", "Category", same(data.categories[draft.direction]), null, draft.category],
+                        ]}
+                    />
+                    {data.canIncome && (
+                        <button className="ghost" onClick={flip}>
+                            Make it {draft.direction === "in" ? "an expense" : "income"}
+                        </button>
+                    )}{" "}
+                    <button className="ghost" onClick={() => setDraft(null)}>
+                        Cancel
+                    </button>
+                </>
+            )}
         </section>
     );
 }
@@ -236,6 +311,7 @@ export default function Overview({ ws }) {
             {adding && (
                 <AddEntry ws={ws} kind={adding} close={() => setAdding("")} />
             )}
+            {data.canAdd && <QuickAdd ws={ws} />}
             <Entries ws={ws} />
             <Contributions data={data} />
             {shared.map((s) => (

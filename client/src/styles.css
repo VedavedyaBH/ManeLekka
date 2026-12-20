@@ -24,7 +24,7 @@ h1{font-size:1.5rem;letter-spacing:-.03em;margin:0}h2{font-size:.9rem;font-weigh
 .spend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spend i{grid-column:1/-1;display:block;height:5px;border-radius:9px;width:var(--w);transform-origin:left;animation:widen .8s ease both}
 .c0{background:var(--teal)}.c1{background:var(--sand)}.c2{background:var(--mint)}.c3{background:var(--sky)}
-p,code{color:var(--dim);overflow-wrap:anywhere}.error{color:var(--rose)}
+p,code{color:var(--dim);overflow-wrap:anywhere}.error{color:var(--rose)}.ok{color:var(--mint)}code.big{font-size:1.1rem;letter-spacing:.12em;color:var(--text)}
 .badge{display:inline-block;border:1px solid var(--teal);color:var(--teal);border-radius:99px;padding:0 .6rem;font-size:.72rem}
 form{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0}
 input,select,button{font:inherit;min-height:34px;max-width:100%;padding:0 .7rem;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text)}

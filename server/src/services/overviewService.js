@@ -91,6 +91,7 @@ export async function getOverview(uid, id, month) {
         userId: m.userId,
         name: label(m.user),
         role: roleName[m.role] || m.role,
+        canReset: isSuper && m.role !== "owner" && m.userId !== uid, // one-time password reset code
         canRemove:
             m.role !== "owner" &&
             (isSuper || (has(id, ["admin"]) && m.role !== "admin")),

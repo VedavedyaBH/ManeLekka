@@ -20,7 +20,7 @@ User-facing docs: `README.md` (roles table, house links), `server/README.md` (se
 - Env on Vercel: `DATABASE_URL`, `JWT_SECRET`, `INVITE_CODE`. Migrations are **not** run on deploy; run `npm run db:deploy` locally.
 - Tested locally: the build succeeds, and the bundled function served by a node http server answers `/api/tree` → 401, a wrong invite code → 403, and Prisma loads. Deployed on 2026-12-20 as Vercel project `manelekka` → https://manelekka.vercel.app (checked live: page, icon, auth errors and a DB lookup all work).
 - To deploy: `vercel deploy --prod` from the repo root. Use the CLI at `$(npm prefix -g)/vercel` (v69); an old v33 in `AppData/Roaming/npm` comes first on PATH and is rejected by Vercel's API. The GitHub repo is connected (2026-12-20): **every push to `main` deploys to production**; other branches get preview deployments.
-- Production env vars: `INVITE_CODE` (copied from server/.env), `JWT_SECRET` (its own random value, unlike local) and `DATABASE_URL` (the prod database's pooled string, switched on 2026-12-20 and checked live).
+- Production env vars (optional `GMAIL_USER` and `GMAIL_APP_PASSWORD` enable forgot-password emails): `INVITE_CODE` (copied from server/.env), `JWT_SECRET` (its own random value, unlike local) and `DATABASE_URL` (the prod database's pooled string, switched on 2026-12-20 and checked live).
 - Databases (Neon, both in aws-ap-southeast-1): **dev** = project `ved_postgres` (used by `server/.env`). **Prod** = project `manelekka-prod` (id `bold-star-99064837`, PG 18), created 2026-12-20 with all 4 migrations applied. Prod's `DATABASE_URL` on Vercel must be its pooled string (`neonctl connection-string --project-id bold-star-99064837 --pooled`). For prod migrations: `DIRECT_URL=<prod direct string> npx prisma migrate deploy` in server/. Explicitly set env vars beat `.env` because `process.loadEnvFile` doesn't override them.
 - The function runs in `sin1` (Singapore), set in `.vc-config.json` by the build script, to sit next to Neon.
 
@@ -43,15 +43,17 @@ Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_
 - `Txn` (`accountId`, `date` as a Date, `amount` Decimal(14,2), `direction` in | out, `kind` normal | transfer | interhouse, `counterOrgId`, `category` string).
 - `Category` (custom categories, stored on the **root group**, PK orgId+direction+name). Defaults are hard-coded in `categoryService.DEFAULTS`.
 - `Grant` (userId+orgId, `level` expenses | both): read-only view of another house for a house owner.
+- `User.passwordChangedAt`: tokens with `iat` before it are rejected by `requireAuth` (one DB lookup per request).
+- `ResetCode` (userId+purpose PK; purpose `email` | `owner`; `codeHash` = HMAC-SHA256 keyed with JWT_SECRET; `expiresAt`, `attempts`, `createdAt`): one live code per user per purpose.
 - `OrgLink` (orgId to viewerOrgId, with shareRevenue, shareCosts and shareNet flags): "associate" totals shared with another family.
-- Migrations: init, categories, username, grants. `db/schema.sql` is an **old raw-SQL draft that nothing uses**; Prisma is the source of truth.
+- Migrations: init, categories, username, grants, password_reset. `db/schema.sql` is an **old raw-SQL draft that nothing uses**; Prisma is the source of truth.
 
 ## Server architecture
 
 `index.js` → `src/app.js` (json, `/api` routes, static `client/dist`, errorHandler) → `routes/index.js` → `controllers/*` (one-liners using `handle(fn)` from `controllers/handle.js`, which returns `res.json(await fn(req))`) → `services/*` → `db` (`src/db.js`).
 
 - Errors: `fail(status, msg)` in `errors.js` throws. `errorHandler` sends `{error}`. An error with no status is logged and becomes 400 "Check the details and try again". This covers Prisma errors such as bad enums or foreign keys.
-- Auth: `requireAuth` reads `Authorization: Bearer <jwt>` and sets `req.uid`. Tokens expire after 7 days. Register and login are rate-limited (20 per 15 min). Registering needs `INVITE_CODE` and a password of 10+ characters, and creates the group "My family" with the new user as `owner`.
+- Auth: `requireAuth` reads `Authorization: Bearer <jwt>`, checks `passwordChangedAt`, and sets `req.uid`. Tokens expire after 7 days. Register, login, forgot, reset and `/me/password` are rate-limited (20 per 15 min per IP, per server instance; replies are JSON). Registering needs `INVITE_CODE` and a password of 10+ characters, and creates the group "My family" with the new user as `owner`.
 
 ### Permissions (`services/accessService.js`, the core of the app)
 
@@ -79,13 +81,17 @@ Env vars (`server/.env`, never read or print it; see `.env.example`): `DATABASE_
 - `grantService`: give (SUPER, houses only, the target must be an admin somewhere in the same group; upsert), revoke.
 - `linkService`: shareTotals (ADMIN; `viewerOrgId` must be an existing UUID and not the org itself), stopSharing (ADMIN, **one viewerOrgId at a time**; 404 if there is no such link), `sharedBy(orgId)` (lists links for Settings). `sharedWithMe` passes revenue and net on only to an owner on the viewing side.
 - `overviewService.getOverview`: **one payload** for the Overview and Settings screens. It returns flags (`owner`, `superOwner`, `role`, `canAdd`, `canIncome`, `canManage`, `canAddCategory`), totals, people, history, spend, categories, accounts (with usable, canShare, canDelete), entries (max 200, shared accounts or your own only), team, grants, candidates, members ([id, name] pairs) and `links` (associates this org shares with, for owners and admins only: viewerOrgId, name, revenue, costs, net).
+- `passwordService`: `changePassword` (current password needed), `requestEmailCode` (503 without Gmail; same reply for unknown emails; one email a minute; 502 if Gmail fails), `resetPassword` (accepts an email or owner code; normalises case, spaces and dashes; a wrong guess adds a try to all the user's codes, max 5), `createOwnerCode` (Super Owner of the family root only; not for self or an owner; **refused if the target has grants or memberships outside this family, except their own still-empty registration group**). Each success sets `passwordChangedAt`, deletes the codes and returns a new token. New passwords must be 10 to 72 characters (bcrypt's limit).
+- `src/mailer.js`: nodemailer with `service: "gmail"`, `GMAIL_USER` + `GMAIL_APP_PASSWORD` (spaces stripped); `mailReady()`.
 - `importService` and `server/parser.js`: placeholders that throw 501. `parser.js` is an unused duplicate.
 
 ### API (all under `/api`; everything except auth needs the token)
 
 ```
 POST /auth/register {email,password,code,name}   POST /auth/login {email,password}  -> {token}
-PATCH /me {name}
+POST /auth/forgot {email} -> {ok,message}         POST /auth/reset {email,code,password} -> {token}
+PATCH /me {name}             PATCH /me/password {current,password} -> {token}
+POST /orgs/:id/members/:userId/reset-code -> {code: 'XXXX-XXXX', expiresAt}
 GET /tree                    POST /orgs {parentId,name}      PATCH /orgs/:id/parent {parentId}
 PATCH /orgs/:id {name}       DELETE /orgs/:id                GET /orgs/:id?month=YYYY-MM (overview)
 GET /orgs/:id/report?month=
@@ -102,13 +108,15 @@ Successful changes return `{ok:true}`.
 
 ## Client architecture (`client/src`)
 
-- `api.js`: `api(path, body, method)` is the only fetch call. The token lives in `localStorage.token`. A non-OK reply throws `Error(data.error)`.
+- `api.js`: `api(path, body, method)` is the only fetch call. The token lives in `localStorage.token`. A non-OK reply throws `Error(data.error)`; a 401 outside `/auth` signs out and reloads.
 - `hooks/useWorkspace.js` (`ws`): orgs, sel, data (overview), report, shared, month, view (`Overview` | `Report` | `Settings`), error, `send(...)` (calls the API, then reloads everything) and `confirmDo(msg, fn)`. It reloads when sel, month or view change.
 - `App.jsx`: AuthPage, or Header plus Tree nav plus the current view. Overview is keyed by `sel`.
-- `components/Form.jsx`: generic form. `fields` = `[name, label, options?, type?]`; options are `[value, label]` pairs. An error thrown by onSubmit shows inline, and the form resets on success.
+- `components/Form.jsx`: generic form. `fields` = `[name, label, options?, type?, defaultValue?]`; options are `[value, label]` pairs. An error thrown by onSubmit shows inline, and the form resets on success.
 - `views/Overview.jsx` (add an entry, the entries list, tiles, charts), `views/ReportView.jsx` (printable month and quarter), `views/Settings.jsx` (shows cards by flag) and `views/settings/sections.jsx` (Profile, Rename, Categories, Accounts, People, Houses, Associates (lists `data.links`, each with its own Stop button), SharedViews, DeleteHouse).
 - `components/Charts.jsx` (Legend, Trend, Spend as hand-made SVG or CSS), `Header`, `Tree` (an org whose parent the user can't see is shown at the top level), `AccountRow`.
 - `format.js`: money, rupees, share, same, day, monthShort, change.
+- `quickAdd.js`: rule-based `parseEntry(text, ctx)` for the Overview "Quick add" card (amount incl. ₹/rs/2k; income words; category by own name, then a `HINTS` word list; account named in text, else `localStorage.lastAccount`, else first; dates today/yesterday/N days ago/"5 dec"/"5/12" in Indian day-month order). It only fills a confirm card; saving uses `POST /txns`. No AI (the user chose this on 2026-12-20; Claude API with a usage cap was the alternative, and a Claude Pro plan can't pay for API use).
+- `AuthPage.jsx` has a "Forgot password?" mode (email a code, or set a new password with an email or owner code). Settings has `PasswordSection`; `PeopleSection` shows "Reset password" when `team[].canReset` (Super Owner).
 - `client/src/charts.jsx` is a **stale, unused duplicate** of `components/Charts.jsx` plus `format.js`. Nothing imports it.
 - `styles.css`: one file, teal dark theme, print rules for the report.
 - Rule: **the client only shows or hides things based on server flags. All permission logic lives in the server.**

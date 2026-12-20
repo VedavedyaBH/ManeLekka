@@ -1,6 +1,7 @@
 // Settings screen: decides which cards the user sees. The server checks the same rules again.
 import {
     ProfileSection,
+    PasswordSection,
     RenameSection,
     CategoriesSection,
     AccountsSection,
@@ -17,6 +18,7 @@ export default function Settings({ ws }) {
     return (
         <>
             <ProfileSection ws={ws} />
+            <PasswordSection />
             {data.canManage && <RenameSection ws={ws} />}
             <CategoriesSection ws={ws} />
             <AccountsSection ws={ws} />
