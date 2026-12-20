@@ -228,7 +228,7 @@ td.left,th.left{text-align:left}
 .lp-foot-in{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem}
 .lp-more{padding:4.5rem 0;background:#fff}
 .lp-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
-.lp-more .lp-card{max-width:none;margin:0;text-align:left;scroll-margin-top:86px}
+.lp-more .lp-card{max-width:none;margin:0;text-align:center;scroll-margin-top:86px}
 .lp-more .lp-card h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}
 /* Sign in, create account, reset password (AuthPage.jsx): same light look as the landing page */
 .lp-auth{display:flex;flex-direction:column;background:linear-gradient(180deg,#eef8f5 0%,#fff 60%)}
@@ -289,12 +289,12 @@ td.left,th.left{text-align:left}
 .lp-show{padding:0 12% 16% 0}.lp-phone{width:34%;border-radius:20px;padding:4px}.lp-phone video{border-radius:16px}
 .lp-browser{border-radius:10px}.lp-browser-bar{height:22px}.lp-browser-bar span{display:none}
 .lp-card{padding:1.8rem 1.2rem}
-/* phones: the two text cards stack like a deck. The first pins under the header and the second slides over it,
-   leaving the first card's top edge in view */
+/* phones: the two text cards start stacked like a deck and slide apart once scrolled into view (useDeck in Landing.jsx) */
 .lp-more-grid{display:block}
-.lp-more-grid::after{content:"";display:block;height:45vh} /* scroll room: the deck stays stacked until you scroll past it */
-.lp-more .lp-card{position:sticky;top:72px;margin-bottom:1rem;box-shadow:0 -6px 24px rgba(13,40,36,.08)}
-.lp-more .lp-card+.lp-card{top:88px;margin-bottom:0;background:#e8f5f2;border-color:#cfe8e2}
+.lp-copy{text-align:center}
+.lp-more .lp-card{position:relative;margin-bottom:1rem}
+.lp-more .lp-card+.lp-card{margin-bottom:0;background:#e8f5f2;border-color:#cfe8e2;box-shadow:0 -8px 24px rgba(13,40,36,.08);transition:margin-top .7s cubic-bezier(.2,.7,.2,1)}
+.lp-more-grid.deck .lp-card+.lp-card{margin-top:calc(-1 * var(--lift,0px))}
 }
 /* Invitations (app admins) */
 .invite{padding:.6rem 0;border-bottom:1px solid var(--line)}.invite:last-child{border:0}
