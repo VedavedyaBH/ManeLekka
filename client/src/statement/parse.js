@@ -12,6 +12,8 @@
 //     sits in, a Cr / Dr mark, and finally the statement type (card purchases are expenses).
 // Nothing here is sure, so the import screen shows every row for review before anything is saved.
 
+import { describe, tidy } from "./narration.js";
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const pad = (n) => String(n).padStart(2, "0");
 const fullYear = (y) => (y.length === 2 ? 2000 + Number(y) : Number(y));
@@ -95,6 +97,8 @@ export function findColumns(lines) {
     for (let i = 0; i < lines.length; i++) {
         // a header can be stacked over up to three lines ("Transaction" over "Date", "Withdrawal" over "Amount (INR)")
         const near = lines.slice(i, i + 3).filter((l) => l.page === lines[i].page && lines[i].y - l.y < 18);
+        // column labels are short; a notice that happens to say "date ... details ... credit" is not a header
+        if (near.some((l) => l.cells.some((c) => c.str.trim().length > 40))) continue;
         const text = near.map((l) => l.text).join(" ").toLowerCase();
         // the header names a date, a description and at least one money column
         if (!/date/.test(text) || !/(narration|description|particulars|details|remarks)/.test(text)) continue;
@@ -123,7 +127,7 @@ const BANKS = [
 // Paying the card bill shows on both statements; counted twice it would double the spend, so these are
 // suggested as transfers (left out of totals). The person can switch any row back.
 const CARD_PAYMENT_IN_CARD = /\b(payment|paymt|pymt|thank ?you|autopay|auto ?debit|bbps|neft|imps|upi)\b/i;
-const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt)|\bcc\b|autopay.*card|billdesk.*(card|cc)|\bcred\b|hdfc ?card|sbi ?card|icici ?card|amex|card ?bill)/i;
+const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt)|autopay.*card|billdesk.*(card|cc)|\bcred\b|hdfc ?card|sbi ?card|icici ?card|amex|card ?bill|\batd\b.*auto ?debit|auto ?debit.*\bcc)/i;
 
 /**
  * Narrow columns wrap: "1 Dec" over "2026", "01-12-" over "2026", an amount over its "Cr". Each line that
@@ -301,11 +305,13 @@ export function readStatement(items) {
     if (kind === "card" && rows.some((r) => r.mark === "cr")) for (const r of rows) if (!r.mark) r.sure = true;
     for (const r of rows) {
         delete r.mark;
-        r.description = cleanNote(r.description);
+        const raw = r.description;
+        r.original = cleanNote(raw); // the bank's wording without numbers, shown under the sentence for checking
+        r.description = describe(raw, r.direction, kind) ?? tidy(r.original);
         r.transfer =
             kind === "card"
-                ? r.direction === "in" && CARD_PAYMENT_IN_CARD.test(r.description) && !/refund|reversal|cashback/i.test(r.description)
-                : r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.description);
+                ? r.direction === "in" && CARD_PAYMENT_IN_CARD.test(r.original) && !/refund|reversal|cashback/i.test(r.original)
+                : r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.original); // the bank's words, not our sentence
         delete r.balance;
     }
     return { kind, bank, rows, opening };

@@ -17,6 +17,7 @@ function Tiles({ data }) {
                 <div className="card tile stat in">
                     <span>{data.owner ? "Revenue" : "Your income"}</span>
                     <b>{rupees(data.totals.revenue)}</b>
+                    <small>{change(data.history, "revenue")}</small>
                 </div>
             )}
             <div className="card tile stat out">

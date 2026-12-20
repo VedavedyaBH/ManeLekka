@@ -135,6 +135,8 @@ td.left,th.left{text-align:left}
 .import-table td.amt{font-variant-numeric:tabular-nums;white-space:nowrap}
 .import-table td.amt.in{color:var(--in)}.import-table td.amt.transfer{color:var(--dim)}
 .badge.warn{border-color:var(--sand);color:var(--sand);flex:none}
+.import-desc input{flex:1;min-width:0;padding:.3rem .5rem;font-size:.88rem;min-height:32px}
+.import-original{display:block;margin:-.1rem 0 .3rem;color:var(--dim);font-size:.74rem;white-space:normal;overflow-wrap:anywhere;max-width:300px}
 .import-sum{font-size:.85rem}
 .import input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--teal)}
 .select-all{display:inline-flex;align-items:center;gap:.45rem;margin:0 0 .3rem;color:var(--dim);font-size:.88rem;cursor:pointer}

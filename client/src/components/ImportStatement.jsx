@@ -62,7 +62,7 @@ export default function ImportStatement({ ws, close }) {
             setRows(
                 st.rows.map((r, id) => {
                     const type = r.transfer ? "transfer" : r.direction;
-                    return { ...r, id, type, pick: !(type === "in" && !data.canIncome), category: guess(r.description, r.direction) };
+                    return { ...r, id, type, pick: !(type === "in" && !data.canIncome), category: guess(`${r.description} ${r.original}`, r.direction) };
                 }),
             );
             setAccountId(pickAccount(st));
@@ -80,7 +80,7 @@ export default function ImportStatement({ ws, close }) {
                 const next = { ...r, ...patch };
                 if (patch.type) {
                     if (patch.type !== "transfer") next.direction = patch.type;
-                    if (!names(dirOf(next)).includes(next.category)) next.category = guess(next.description, dirOf(next));
+                    if (!names(dirOf(next)).includes(next.category)) next.category = guess(`${next.description} ${next.original}`, dirOf(next));
                     if (incomeBlocked(next)) next.pick = false;
                 }
                 return next;
@@ -252,9 +252,19 @@ export default function ImportStatement({ ws, close }) {
                                         <td>{day(r.date)}</td>
                                         <td className="left">
                                             <span className="import-desc">
-                                                {r.description || <span className="dim">No description</span>}
+                                                <input
+                                                    aria-label="Description"
+                                                    value={r.description}
+                                                    maxLength={200}
+                                                    onChange={(e) => edit(r.id, { description: e.target.value })}
+                                                />
                                                 {!r.sure && <span className="badge warn">Check</span>}
                                             </span>
+                                            {r.original && r.original !== r.description && (
+                                                <small className="import-original" title="As written in the statement">
+                                                    {r.original}
+                                                </small>
+                                            )}
                                             <select aria-label="Category" value={r.category} onChange={(e) => edit(r.id, { category: e.target.value })}>
                                                 {names(dirOf(r)).map((c) => (
                                                     <option key={c}>{c}</option>
