@@ -206,8 +206,7 @@ td.left,th.left{text-align:left}
 .lp-block-in{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:3.5rem;align-items:center}
 .lp-alt .lp-block-in{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}.lp-alt .lp-copy{order:2}
 .lp-points{list-style:none;padding:0;margin:0;display:grid;gap:1.1rem}
-.lp-points li{display:grid;gap:.25rem;justify-items:center;text-align:center;padding:1rem 1.1rem;border-radius:14px;background:#f4f6f6}
-.lp-alt .lp-points li{background:#fff}
+.lp-points li{display:grid;gap:.25rem;justify-items:center;text-align:center;padding:1rem 1.1rem;border-radius:14px}
 .lp-points span{color:var(--dim);line-height:1.5}
 .lp-numbers{padding:3.5rem 0;background:var(--ink);color:#fff}
 .lp-num-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1.5rem;text-align:center}
