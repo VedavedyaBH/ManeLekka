@@ -405,10 +405,11 @@ function EntryDetails({ t, ws, close }) {
                 onClose={close}
                 footer={
                     <>
-                        <button type="button" className="ghost" onClick={() => setEditing(false)}>
+                        {/* keys: without them React turns the Edit button into Save mid-click and the form saves at once */}
+                        <button key="cancel" type="button" className="ghost" onClick={() => setEditing(false)}>
                             Cancel
                         </button>
-                        <button type="submit" form="edit-entry">
+                        <button key="save" type="submit" form="edit-entry">
                             Save
                         </button>
                     </>
@@ -466,6 +467,8 @@ function EntryDetails({ t, ws, close }) {
                 <>
                     {t.canDelete && t.imported && (
                         <button
+                            key="delete-import"
+                            type="button"
                             className="ghost danger-text"
                             onClick={() =>
                                 ws.confirmDo(
@@ -481,12 +484,14 @@ function EntryDetails({ t, ws, close }) {
                         </button>
                     )}
                     {t.canDelete && (
-                        <button className="ghost" onClick={() => setEditing(true)}>
+                        <button key="edit" type="button" className="ghost" onClick={() => setEditing(true)}>
                             Edit
                         </button>
                     )}
                     {t.canDelete && (
                         <button
+                            key="delete"
+                            type="button"
                             className="ghost danger-text"
                             onClick={() =>
                                 ws.confirmDo("Delete this entry?", async () => {
@@ -498,7 +503,9 @@ function EntryDetails({ t, ws, close }) {
                             Delete
                         </button>
                     )}
-                    <button onClick={close}>Close</button>
+                    <button key="close" type="button" onClick={close}>
+                        Close
+                    </button>
                 </>
             }
         >
