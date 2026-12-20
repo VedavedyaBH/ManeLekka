@@ -66,7 +66,7 @@ const IMPORT = {
     text: "Pick a PDF passbook or credit card statement. ManeLekka reads it, writes each line as a plain sentence and suggests a category. You tick what to keep.",
     points: [
         ["Read on your device", "The PDF and its password never leave your phone or computer. Only the entries you approve are saved."],
-        ["HDFC, SBI, ICICI, Karnataka Bank", "Passbooks and card statements, with income, expenses and card bill payments told apart."],
+        ["Most Indian banks", "HDFC, SBI, ICICI, Axis, Kotak, IDFC FIRST, Bank of Baroda, PNB, Canara and more. Passbooks and card statements, with income, expenses and card bill payments told apart."],
         ["Your own rules", "Tell it once that a Paytm autopay is an investment, and every statement after files it there."],
         ["Fix anything later", "Change an entry's date, account, category or description, or remove a whole import in one go."],
     ],
