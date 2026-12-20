@@ -42,6 +42,25 @@ model User {
   resetCodes  ResetCode[]
   imports     ImportBatch[]
   holdings    Holding[]
+  mailPref    MailPref?
+  mailLogs    MailLog[]
+}
+// Statements by email: one row per person who changed the defaults (no row = monthly and quarterly on, the 5th).
+model MailPref {
+  userId    String  @id @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monthly   Boolean @default(true)
+  quarterly Boolean @default(true)
+  day       Int     @default(5) // day of the month to send on (1 to 28), Indian time
+  scope     String? // "mine" or "house"; null = by role (owners get the house, others their own)
+}
+// One row per statement emailed, so the daily job never sends the same one twice. period: "M2026-11" or "Q2026-12".
+model MailLog {
+  userId String   @db.Uuid
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  period String
+  sentAt DateTime @default(now())
+  @@id([userId, period])
 }
 model Org {
   id       String       @id @default(uuid()) @db.Uuid

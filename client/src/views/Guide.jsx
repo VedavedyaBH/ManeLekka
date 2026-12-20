@@ -257,6 +257,12 @@ export default function Guide({ ws }) {
                         after it. Undoing the import puts the balance back.
                     </li>
                     <li>
+                        <Ui>Statements by email</Ui> (Settings): your monthly statement, and the quarterly one in January,
+                        April, July and October, emailed on the day you choose (the 5th unless you change it). A Super Owner
+                        gets the whole family, a house owner their house (or only their own accounts), everyone else their
+                        own accounts. Send me one now sends last month's straight away.
+                    </li>
+                    <li>
                         <Ui>Rules</Ui> file statement lines you see every month automatically: for example, when money goes
                         out, the description contains "paytm" and the amount is 5,000, file it under Investments. A rule can
                         look at the description, the amount, or both. The Super Owner adds and edits them; they apply to the

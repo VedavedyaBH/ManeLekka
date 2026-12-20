@@ -9,6 +9,7 @@ const {
     GMAIL_APP_PASSWORD,
     ADMIN_EMAILS,
     APP_URL,
+    CRON_SECRET,
 } = process.env;
 
 if (!DATABASE_URL || !JWT_SECRET || !INVITE_CODE) {
@@ -30,4 +31,6 @@ export const config = {
     // The site's address for links in emails, e.g. https://manelekka.vercel.app. Fixed here, never taken
     // from a request, so nobody can make the app email a link to another site.
     appUrl: APP_URL?.replace(/\/+$/, ""),
+    // Vercel's cron sends it as "Authorization: Bearer <CRON_SECRET>"; without it the daily statement emails are off.
+    cronSecret: CRON_SECRET,
 };
