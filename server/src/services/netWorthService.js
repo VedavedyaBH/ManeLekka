@@ -20,13 +20,18 @@ import { categoriesFor } from "./categoryService.js";
 const EVER = new Date("1900-01-01");
 const MAX = 1e12;
 const round = (n) => Math.round(n * 100) / 100;
+const tomorrow = () => new Date(Date.now() + 86400000);
+// The accounts a balance sheet covers: your own (mine), or every account you may see in those orgs (house).
+const accountsIn = (uid, mine, orgIds) => (mine ? { orgId: { in: orgIds }, ownerId: uid } : { orgId: { in: orgIds }, OR: visibleTo(uid) });
+// Category names that sound like an investment or a loan, for the "not linked yet" note.
+const LOOKS_LINKED = /invest|loan|emi\b|\bsip\b|mutual|deposit|\bfd\b|\brd\b|gold|shares?\b|stocks?\b|\bppf\b|\bnps\b|\bepf\b|bonds?\b/i;
 
 /** Net worth for org ids `ids` (an org and everything below it). For "house", the caller checks the user sees all. */
 export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = null) {
     // asOf: the balance sheet at the end of that day's previous day (a date the report passes); default: now
     const until = asOf ?? new Date(Date.now() + 86400000);
     const t = await totals(ids, uid, [EVER, until], true, mine);
-    const accountsHere = (orgIds) => (mine ? { orgId: { in: orgIds }, ownerId: uid } : { orgId: { in: orgIds }, OR: visibleTo(uid) });
+    const accountsHere = (orgIds) => accountsIn(uid, mine, orgIds);
     const accountRows = await db.account.findMany({
         where: accountsHere(ids),
         include: { owner: true },
@@ -113,11 +118,33 @@ export async function getNetWorth(uid, orgId, scope) {
     if (!mine && !seesAll(roles, orgId)) fail(403, "Only owners can see the house's balance sheet. Switch to Mine to see yours.");
     const ids = below(orgs, orgId);
     const cats = await categoriesFor(rootOf(orgs, orgId).id);
+    // What each category moved on this sheet so far (out minus in): the add form asks for today's value and
+    // subtracts this to store the starting value, the same way editing does.
+    const rows = await db.txn.groupBy({
+        by: ["category", "direction"],
+        _sum: { amount: true },
+        _count: true,
+        where: { category: { in: cats.out }, date: { lt: tomorrow() }, kind: { in: ["normal", "transfer"] }, account: accountsIn(uid, mine, ids) },
+    });
+    const flows = {};
+    for (const r of rows) {
+        const f = (flows[r.category] ??= { out: 0, in: 0, count: 0 });
+        f[r.direction] = round(f[r.direction] + Number(r._sum.amount || 0));
+        f.count += r._count;
+    }
+    // Investment- or loan-like categories with entries that no investment or loan in the family is linked to yet:
+    // those entries still count as expenses (or income), so the screen offers to link them.
+    const linked = await linkedCategories(orgId);
+    const unlinked = Object.entries(flows)
+        .filter(([c]) => !linked.includes(c) && LOOKS_LINKED.test(c))
+        .map(([category, f]) => ({ category, ...f, type: /loan|emi\b/i.test(category) ? "liability" : "asset" }));
     return {
         ...(await netWorthFor(orgs, ids, uid, roles, mine)),
         scope: mine ? "mine" : "house",
         canManage: mine ? hasRole(roles, orgId, WRITE) : hasRole(roles, orgId, ADMIN),
         categories: cats.out,
+        flows,
+        unlinked,
     };
 }
 

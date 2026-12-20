@@ -7,11 +7,18 @@
 import Form from "../components/Form.jsx";
 import RowMenu from "../components/RowMenu.jsx";
 import { money, rupees } from "../format.js";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const TYPE = {
-    asset: { title: "Investments", one: "investment", value: "Current value", start: "Value when you started tracking it" },
-    liability: { title: "Borrowings", one: "loan", value: "Amount owed", start: "Amount owed when you started tracking it" },
+    asset: { title: "Investments", one: "investment", an: "an investment", value: "Current value" },
+    liability: { title: "Borrowings", one: "loan", an: "a loan", value: "Amount owed" },
+};
+const DEFAULT_CATEGORY = { asset: "Investments", liability: "Loan payment" };
+
+/** What the entries in a category have moved so far on this sheet: paid in (out) minus taken back (in). */
+const moved = (sheet, category) => {
+    const f = sheet.flows?.[category];
+    return f ? f.out - f.in : 0;
 };
 
 /** One investment or loan: its figures, and (for house owners) a menu to edit or delete it. */
@@ -70,8 +77,52 @@ function HoldingRow({ h, ws, categories }) {
     );
 }
 
-function HoldingsCard({ type, ws, sheet }) {
+/** Asks for today's value and stores the starting value the category's entries build on, so they count once. */
+function AddHolding({ type, ws, sheet, category, onDone }) {
     const t = TYPE[type];
+    const fallback = sheet.categories.includes(DEFAULT_CATEGORY[type]) ? DEFAULT_CATEGORY[type] : "";
+    return (
+        <>
+            <Form
+                toggle={onDone ? undefined : `Add ${t.an}`}
+                onCancel={onDone}
+                action="Add"
+                onSubmit={async (v) => {
+                    const now = Number(v.value);
+                    const net = moved(sheet, v.category);
+                    const opening = v.value === "" ? "" : type === "asset" ? now - net : now + net;
+                    await ws.send(`/orgs/${ws.sel}/holdings`, { name: v.name, category: v.category, opening, type, scope: sheet.scope });
+                    onDone?.();
+                }}
+                fields={[
+                    ["name", type === "asset" ? "Name, like Mutual funds" : "Name, like Home loan"],
+                    ["value", t.value + " today", null, "number"],
+                    [
+                        "category",
+                        "Linked category",
+                        [["", "No linked category"], ...sheet.categories.map((c) => [c, c])],
+                        null,
+                        category ?? fallback,
+                    ],
+                ]}
+            />
+            {onDone && (
+                <p className="dim small-print">
+                    {type === "asset" ? "Enter what it is worth today." : "Enter what you owe today."} The entries already in
+                    its category are part of that figure, so they are not added again.
+                </p>
+            )}
+        </>
+    );
+}
+
+function HoldingsCard({ type, ws, sheet, prefill, setPrefill }) {
+    const t = TYPE[type];
+    const ref = useRef(null);
+    const open = prefill?.type === type;
+    useEffect(() => {
+        if (open) ref.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, [open]);
     const list = sheet.holdings.filter((h) => h.type === type);
     const total = type === "asset" ? sheet.assets : sheet.liabilities;
     return (
@@ -89,36 +140,53 @@ function HoldingsCard({ type, ws, sheet }) {
                 </p>
             )}
             {sheet.canManage && (
-                <Form
-                    toggle={`Add ${type === "asset" ? "an investment" : "a loan"}`}
-                    action="Add"
-                    onSubmit={(v) => ws.send(`/orgs/${ws.sel}/holdings`, { ...v, type, scope: sheet.scope })}
-                    fields={[
-                        ["name", type === "asset" ? "Name, like Mutual funds" : "Name, like Home loan"],
-                        ["opening", t.start, null, "number"],
-                        [
-                            "category",
-                            "Linked category",
-                            [
-                                ["", "No linked category"],
-                                ...sheet.categories.map((c) => [c, c]),
-                            ],
-                            null,
-                            sheet.categories.includes(type === "asset" ? "Investments" : "Loan payment")
-                                ? type === "asset"
-                                    ? "Investments"
-                                    : "Loan payment"
-                                : "",
-                        ],
-                    ]}
-                />
+                <div ref={ref}>
+                    {open ? (
+                        <AddHolding key={prefill.category} type={type} ws={ws} sheet={sheet} category={prefill.category} onDone={() => setPrefill(null)} />
+                    ) : (
+                        <AddHolding type={type} ws={ws} sheet={sheet} />
+                    )}
+                </div>
             )}
+        </section>
+    );
+}
+
+/** Investment- or loan-like categories whose entries no investment or loan is linked to yet. */
+function Unlinked({ sheet, onLink }) {
+    if (!sheet.unlinked?.length) return null;
+    return (
+        <section className="card sheet-unlinked">
+            <h2>Not on the balance sheet yet</h2>
+            {sheet.unlinked.map((u) => {
+                const net = u.out - u.in;
+                const t = TYPE[u.type];
+                return (
+                    <div className="sheet-row" key={u.category}>
+                        <div>
+                            <b>{u.category}</b>
+                            <small>
+                                {u.count} {u.count === 1 ? "entry" : "entries"}, {rupees(Math.abs(net))}{" "}
+                                {net >= 0 ? (u.type === "asset" ? "put in" : "repaid") : "taken out"}. No {t.one} is linked to
+                                this category, so {u.count === 1 ? "it counts" : "they count"} as {net >= 0 ? "expenses" : "income"}.
+                            </small>
+                        </div>
+                        {sheet.canManage && (
+                            <button type="button" className="ghost" onClick={() => onLink(u)}>
+                                Add {t.an}
+                            </button>
+                        )}
+                    </div>
+                );
+            })}
+            {!sheet.canManage && <p className="dim small-print">A house owner can link these on the house's balance sheet.</p>}
         </section>
     );
 }
 
 export default function BalanceSheet({ ws }) {
     const { sheet } = ws;
+    const [prefill, setPrefill] = useState(null);
     if (!sheet) return <p className="dim">Loading the balance sheet…</p>;
     const mine = sheet.scope === "mine";
     return (
@@ -169,6 +237,8 @@ export default function BalanceSheet({ ws }) {
                 ))}
             </section>
 
+            <Unlinked sheet={sheet} onLink={(u) => setPrefill({ type: u.type, category: u.category })} />
+
             {mine ? (
                 <p className="dim small-print">
                     Your own balance sheet: only accounts you hold (not joint ones) and the investments and loans you add
@@ -180,8 +250,8 @@ export default function BalanceSheet({ ws }) {
                     house. Personal ones stay on each person's own sheet.
                 </p>
             )}
-            <HoldingsCard type="asset" ws={ws} sheet={sheet} />
-            <HoldingsCard type="liability" ws={ws} sheet={sheet} />
+            <HoldingsCard type="asset" ws={ws} sheet={sheet} prefill={prefill} setPrefill={setPrefill} />
+            <HoldingsCard type="liability" ws={ws} sheet={sheet} prefill={prefill} setPrefill={setPrefill} />
 
             <p className="dim small-print">
                 How it adds up: spending in an investment's linked category moves money from cash into that investment, and
