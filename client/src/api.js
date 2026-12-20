@@ -8,7 +8,11 @@ export async function api(path, body, method = body ? "POST" : "GET") {
             Authorization: "Bearer " + localStorage.token,
         },
     });
-    const data = await res.json();
+    // A reply that isn't JSON means the request never reached our API: a server still running older code,
+    // a proxy or network page. Say so plainly instead of showing a JSON parse error.
+    const data = (res.headers.get("content-type") || "").includes("application/json")
+        ? await res.json()
+        : { error: res.status === 404 ? "The server doesn't know this action yet. Try again in a minute, or reload the page." : "Couldn't reach the server. Check your connection and try again." };
     // Signed out elsewhere (for example after a password change): go back to the sign-in page.
     if (res.status === 401 && !path.startsWith("/auth") && localStorage.token) logout();
     if (!res.ok) throw new Error(data.error); // the server always answers errors as { error: 'message' }

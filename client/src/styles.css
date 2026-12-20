@@ -35,6 +35,9 @@ h1{font-size:1.5rem;letter-spacing:-.03em;margin:0}h2{font-size:.9rem;font-weigh
 .key .in::before{background:var(--in)}.key .out::before{background:var(--out)}
 .trend-card h2{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
 .trend-card .chart{height:240px;flex:none}
+.segmented{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;align-self:flex-start;margin:-.2rem 0 .4rem}
+.segmented button{min-height:30px;padding:.2rem .8rem;border:0;border-radius:999px;background:none;color:var(--dim);font-size:.82rem}
+.segmented button[aria-pressed=true]{background:var(--panel2,rgba(46,165,140,.16));color:var(--text)}
 .legend span{margin-right:.8rem}.legend span::before{content:'';margin:0 .3rem 0 0}.legend .in::before{background:var(--in)}.legend .out::before{background:var(--out)}
 .spend{display:grid;grid-template-columns:1fr auto;gap:0 .5rem;font-size:.75rem;margin:.3rem 0}
 .spend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -108,13 +111,52 @@ nav .locked{display:flex;align-items:center;gap:.35rem;padding:.35rem .7rem;colo
 td.left,th.left{text-align:left}
 .note-line{display:block;max-width:260px;white-space:normal;color:var(--dim);font-size:.78rem}
 /* Add income / Add expense: two equal buttons across the full width */
-.add-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.6rem;margin:0 0 .9rem}
+.add-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:0 0 .9rem}
+.add-row .add.out:first-child{grid-column:1/-1} /* members only have Add expense */
 .add-row .add{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:46px;border-radius:12px;font-size:.95rem}
 .add-row .add{color:var(--text);font-weight:600}
 .add-row .add.in{background:color-mix(in srgb,var(--in) 16%,transparent);border-color:color-mix(in srgb,var(--in) 45%,transparent)}
 .add-row .add.out{background:color-mix(in srgb,var(--out) 16%,transparent);border-color:color-mix(in srgb,var(--out) 45%,transparent)}
 .add-row .add.in svg{color:var(--in)}.add-row .add.out svg{color:var(--out)}
 .add-row .add:hover{filter:brightness(1.25)}
+/* the import button spans the whole row under the two add buttons */
+.add-row .add.import{grid-column:1/-1;background:transparent;border:1px dashed var(--line);color:var(--dim);font-weight:500;min-height:40px}
+.add-row .add.import:hover{color:var(--text);border-color:var(--teal);filter:none}
+/* Import a statement (components/ImportStatement.jsx) */
+.import .privacy{display:flex;gap:.5rem;align-items:flex-start;color:var(--dim);font-size:.85rem}
+.import .privacy svg{flex:none;margin-top:.15rem;color:var(--teal)}
+.file-pick{display:grid;justify-items:center;gap:.3rem;padding:1.4rem 1rem;margin:.6rem 0;border:1.5px dashed var(--line);border-radius:14px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.file-pick:hover,.file-pick:focus-within{border-color:var(--teal);background:#0f2220}
+.file-pick input{position:absolute;opacity:0;width:1px;height:1px}
+.file-pick svg{color:var(--teal)}.file-pick span{font-weight:600}.file-pick small{color:var(--dim)}
+.unlock{display:grid;gap:.5rem;margin:.4rem 0 .8rem}.unlock p{margin:0;font-size:.88rem}
+.import-account{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.4rem 0 .8rem}.import-account span{color:var(--dim)}
+.import-table td,.import-table th{vertical-align:middle}
+.import-table tr.off td{opacity:.45}
+.import-table select{padding:.25rem .4rem;font-size:.85rem;min-height:32px}
+.import-desc{display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem;max-width:300px;font-size:.88rem;overflow-wrap:anywhere;white-space:normal}
+.import-table td.amt{font-variant-numeric:tabular-nums;white-space:nowrap}
+.import-table td.amt.in{color:var(--in)}.import-table td.amt.transfer{color:var(--dim)}
+.badge.warn{border-color:var(--sand);color:var(--sand);flex:none}
+.import-desc input{flex:1;min-width:0;padding:.3rem .5rem;font-size:.88rem;min-height:32px}
+.import-original{display:block;margin:-.1rem 0 .3rem;color:var(--dim);font-size:.74rem;white-space:normal;overflow-wrap:anywhere;max-width:300px}
+.import-sum{font-size:.85rem}
+.import input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--teal)}
+.select-all{display:inline-flex;align-items:center;gap:.45rem;margin:0 0 .3rem;color:var(--dim);font-size:.88rem;cursor:pointer}
+/* phones: each entry becomes a compact block instead of a wide table row */
+@media(max-width:600px){
+.import-table thead{display:none}
+.import-table,.import-table tbody{display:block}
+.import-table tr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"chk date amt" "chk desc desc" "chk type type";column-gap:.4rem;padding:.7rem 0;border-bottom:1px solid var(--line)}
+.import-table td{display:block;border:0;padding:0;text-align:left;min-width:0} /* cells may shrink, long descriptions wrap */
+.import-table td:nth-child(1){grid-area:chk;padding-top:.1rem}
+.import-table td:nth-child(2){grid-area:date;color:var(--dim);font-size:.82rem}
+.import-table td:nth-child(3){grid-area:desc;margin:.25rem 0}
+.import-table td:nth-child(4){grid-area:type}
+.import-table td:nth-child(5){grid-area:amt;text-align:right}
+.import-desc{max-width:none}
+.import .scroll{overflow:visible}
+}
 /* Entries: each row opens its details */
 .entries tbody tr{cursor:pointer;transition:background .15s}
 .entries tbody tr:hover{background:#142422}
@@ -128,7 +170,7 @@ td.left,th.left{text-align:left}
 .modal-head h2{margin:0;font-size:1rem}
 .modal-x{width:34px;min-height:34px;padding:0;display:grid;place-items:center;border-radius:50%}
 .modal-body{padding:0 1.1rem 1rem}
-.modal-foot{display:flex;justify-content:flex-end;gap:.5rem;padding:.8rem 1.1rem;border-top:1px solid var(--line)}
+.modal-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;padding:.8rem 1.1rem;border-top:1px solid var(--line)}
 @keyframes fadein{from{opacity:0}}
 .entry-amount{margin:.2rem 0 .5rem;font-size:1.9rem;font-weight:600;color:var(--text);letter-spacing:-.02em}
 .entry-amount.in::first-letter{color:var(--in)}.entry-amount.out::first-letter{color:var(--out)}
@@ -227,6 +269,11 @@ td.left,th.left{text-align:left}
 .lp-foot{border-top:1px solid var(--line);padding:1.6rem 0;color:var(--dim);font-size:.9rem}
 .lp-foot-in{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem}
 .lp-more{padding:4.5rem 0;background:#fff}
+.lp-import{padding:4.5rem 0 0;background:#fff}
+.lp-import .lp-card{max-width:760px;margin:0 auto;text-align:center;scroll-margin-top:86px}
+.lp-import .lp-card h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}
+/* card headings in a deep teal (5.7:1 on white, 5.1:1 on the light teal card) */
+.lp-copy h2,.lp-card h2{color:#0b7462}
 .lp-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
 .lp-more .lp-card{max-width:none;margin:0;text-align:center;scroll-margin-top:86px}
 .lp-more .lp-card h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}
@@ -262,7 +309,7 @@ td.left,th.left{text-align:left}
 .lp-block{padding:1rem 0}.lp-block-in,.lp-alt .lp-block-in{gap:1.1rem}
 .lp-copy,.lp-more .lp-card,.lp-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:1.2rem 1.1rem;box-shadow:0 8px 24px rgba(13,40,36,.06)}
 .lp-points{gap:.6rem}.lp-points li{font-size:.92rem;padding:.85rem .9rem}
-.lp-more{padding:.6rem 0 1rem}.lp-more-grid{gap:1rem}
+.lp-import{padding:2rem 0 1rem}.lp-more{padding:.6rem 0 1rem}.lp-more-grid{gap:1rem}
 .lp-numbers{background:#fff;color:var(--ink);padding:1rem 0}
 .lp-num-row{gap:.7rem;row-gap:.7rem}
 .lp-num-row>div{border:1px solid var(--line);border-radius:14px;padding:.9rem .6rem;box-shadow:0 8px 24px rgba(13,40,36,.05)}
@@ -299,3 +346,6 @@ td.left,th.left{text-align:left}
 /* Invitations (app admins) */
 .invite{padding:.6rem 0;border-bottom:1px solid var(--line)}.invite:last-child{border:0}
 .invite .row{margin:0}.invite small{color:var(--dim)}.note{margin:.3rem 0;font-style:italic}
+
+.edit-entry{display:grid;gap:.8rem;margin-top:.6rem}.edit-entry label{display:grid;gap:.3rem;color:var(--dim);font-size:.82rem}
+.badge.imported{border-color:var(--sky);color:var(--sky);margin-left:.4rem;font-size:.68rem;vertical-align:1px}

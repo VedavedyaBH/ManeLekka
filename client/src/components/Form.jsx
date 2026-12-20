@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 /** A password box with an eye button that shows or hides what was typed. */
-function PasswordField({ name, label, value, autoFocus }) {
+export function PasswordField({ name, label, value, autoFocus, autoComplete }) {
     const [shown, setShown] = useState(false);
     return (
         <span className="pw">
@@ -12,7 +12,7 @@ function PasswordField({ name, label, value, autoFocus }) {
                 type={shown ? "text" : "password"}
                 defaultValue={value}
                 autoFocus={autoFocus}
-                autoComplete={/new|10\+/i.test(label) ? "new-password" : "current-password"}
+                autoComplete={autoComplete ?? (/new|10\+/i.test(label) ? "new-password" : "current-password")}
             />
             <button
                 type="button"

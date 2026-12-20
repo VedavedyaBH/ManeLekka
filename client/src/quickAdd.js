@@ -5,17 +5,17 @@
 /** Words that point to a category, keyed by the category's name (lower case). */
 const HINTS = {
     out: {
-        groceries: ["grocery", "groceries", "vegetables", "veggies", "fruits", "milk", "supermarket", "kirana", "bigbasket", "blinkit", "zepto"],
-        dining: ["food", "restaurant", "lunch", "dinner", "breakfast", "snacks", "swiggy", "zomato", "cafe", "coffee", "tea", "eating", "takeaway"],
-        utilities: ["electricity", "power", "water", "gas", "internet", "wifi", "broadband", "phone", "mobile", "recharge", "bill", "bills", "dth"],
+        groceries: ["grocery", "groceries", "vegetables", "veggies", "fruits", "milk", "supermarket", "kirana", "bigbasket", "blinkit", "zepto", "dmart", "instamart", "ratnadeep", "nilgiris"],
+        dining: ["food", "restaurant", "lunch", "dinner", "breakfast", "snacks", "swiggy", "zomato", "cafe", "coffee", "tea", "eating", "takeaway", "dominos", "mcdonalds", "starbucks", "kfc"],
+        utilities: ["electricity", "power", "water", "gas", "internet", "wifi", "broadband", "phone", "mobile", "recharge", "bill", "bills", "dth", "bescom", "airtel", "jio", "bsnl", "vodafone", "tatasky", "fibernet", "bwssb"],
         rent: ["rent"],
         "school fees": ["school", "tuition", "fees", "fee", "college"],
-        travel: ["travel", "uber", "ola", "taxi", "cab", "auto", "bus", "train", "metro", "flight", "petrol", "diesel", "fuel", "parking", "toll"],
-        health: ["health", "medicine", "medicines", "doctor", "hospital", "pharmacy", "medical", "clinic", "tests"],
+        travel: ["travel", "uber", "ola", "taxi", "cab", "auto", "bus", "train", "metro", "flight", "petrol", "diesel", "fuel", "parking", "toll", "irctc", "rapido", "fastag", "hpcl", "bpcl", "iocl", "indigo", "redbus", "makemytrip"],
+        health: ["health", "medicine", "medicines", "doctor", "hospital", "pharmacy", "medical", "clinic", "tests", "apollo", "medplus", "pharmeasy", "netmeds"],
         support: ["support", "parents", "allowance"],
     },
     in: {
-        salary: ["salary", "pay", "paycheck", "wages"],
+        salary: ["salary", "pay", "paycheck", "wages", "payroll"],
         freelance: ["freelance", "client", "project", "invoice", "consulting"],
         "rent received": ["tenant", "rental"],
         interest: ["interest", "fd", "dividend", "dividends"],
@@ -116,6 +116,9 @@ function describe(text, accountWords) {
  * ctx: { categories: {in, out}, accounts: [{id, name, owner}], canIncome, lastAccountId, today }
  * Returns { amount, direction, category, categoryGuessed, accountId, date, note } or { error }.
  */
+/** Guesses a category for a statement line, from the family's own category names and the word hints above. */
+export const guessCategory = (text, names, direction) => findCategory(text, names, direction);
+
 export function parseEntry(text, ctx) {
     text = String(text || "").trim();
     if (!text) return { error: 'Type something like "300 groceries".' };

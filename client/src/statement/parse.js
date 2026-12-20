@@ -1,0 +1,318 @@
+// Statement reader: turns the text of a bank passbook or credit card statement (HDFC, SBI, ICICI,
+// Karnataka Bank and similar) into rows of {date, description, amount, direction}. Pure functions, no
+// browser code, so it can be tested in Node. pdf.js (see pdf.js) supplies the text with its positions.
+//
+// How it reads a statement:
+//  1. Text pieces are grouped into lines by their height on the page.
+//  2. The column header (Date ... Withdrawal / Deposit / Debit / Credit / Amount ... Balance) gives the x
+//     position of each money column.
+//  3. A line with a date near its start and a money amount (always with paise, like 1,234.50) starts an
+//     entry; the lines right under it without a date continue its description.
+//  4. Income or expense comes from, in order: how the running balance moved, the money column the amount
+//     sits in, a Cr / Dr mark, and finally the statement type (card purchases are expenses).
+// Nothing here is sure, so the import screen shows every row for review before anything is saved.
+
+import { describe, tidy } from "./narration.js";
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const pad = (n) => String(n).padStart(2, "0");
+const fullYear = (y) => (y.length === 2 ? 2000 + Number(y) : Number(y));
+
+/** "05/12/2026", "5-12-26", "05.12.2026", "05 Dec 2026", "05-Dec-26", "2026-12-05" -> "2026-12-05" (day first). */
+export function parseDate(text) {
+    const s = text.trim().replace(/[|,;:]+$/, ""); // HDFC writes "17/11/2026| 21:56"
+    let m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+    let d, mo, y;
+    if (m) [, d, mo, y] = m;
+    else if ((m = s.match(/^(\d{1,2})[\s-]?([A-Za-z]{3})[a-z]*[\s,-]*(\d{2}|\d{4})$/))) {
+        d = m[1];
+        mo = MONTHS.indexOf(m[2].toLowerCase()) + 1;
+        y = m[3];
+    } else if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) [, y, mo, d] = m;
+    else return null;
+    const day = Number(d), month = Number(mo), year = fullYear(String(y));
+    if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31 && year > 1990 && year < 2100)) return null;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCDate() !== day) return null; // 31/02 and the like
+    return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+// An amount always shows paise: 1,23,456.78 or 1234.50, maybe with ₹ / Rs / INR, a minus, and Cr / Dr after.
+const AMOUNT = /^(-)?(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})*|\d+)\.(\d{2})\s*(cr|dr|c|d)?\.?$/i;
+const MARK = /^(cr|dr|c|d)\.?$/i;
+
+/** "1,234.50 Cr" -> {value: 1234.5, mark: "cr"}; anything else -> null. */
+export function parseAmount(text) {
+    const m = text.trim().match(AMOUNT);
+    if (!m) return null;
+    const value = Number(`${m[2].replace(/,/g, "")}.${m[3]}`);
+    const mark = m[4] ? (m[4][0].toLowerCase() === "c" ? "cr" : "dr") : m[1] ? "dr" : null;
+    return { value, mark };
+}
+
+/** Groups positioned text pieces ({str, x, y, w, page}) into lines, top to bottom, left to right. */
+export function toLines(items) {
+    const lines = [];
+    const sorted = items
+        .filter((i) => i.str.trim())
+        .sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
+    for (const it of sorted) {
+        const last = lines.at(-1);
+        if (last && last.page === it.page && Math.abs(last.y - it.y) <= 3) last.cells.push(it);
+        else lines.push({ page: it.page, y: it.y, cells: [it] });
+    }
+    for (const line of lines) {
+        line.cells.sort((a, b) => a.x - b.x);
+        line.text = line.cells.map((c) => c.str.trim()).join(" ");
+    }
+    return lines;
+}
+
+// Splits a line into words, keeping each word's x position (pdf.js often gives a whole phrase as one piece).
+function words(line) {
+    const out = [];
+    for (const c of line.cells) {
+        const parts = c.str.split(/(\s+)/);
+        const per = c.w && c.str.length ? c.w / c.str.length : 5;
+        let x = c.x;
+        for (const p of parts) {
+            if (p.trim()) out.push({ str: p, x, x2: x + p.length * per });
+            x += p.length * per;
+        }
+    }
+    return out;
+}
+
+// Header words for each money column.
+const COLUMNS = {
+    out: /^(withdrawals?|debits?|dr\.?|withdrawal ?amt\.?|debit ?amount)$/i,
+    in: /^(deposits?|credits?|cr\.?|deposit ?amt\.?|credit ?amount)$/i,
+    amount: /^(amount|amt\.?)$/i,
+    date: /^(date|txn ?date|transaction ?date)$/i,
+    balance: /^(balance|closing ?balance)$/i,
+};
+
+/** Finds the column header and returns the x centre of each money column it names. */
+export function findColumns(lines) {
+    for (let i = 0; i < lines.length; i++) {
+        // a header can be stacked over up to three lines ("Transaction" over "Date", "Withdrawal" over "Amount (INR)")
+        const near = lines.slice(i, i + 3).filter((l) => l.page === lines[i].page && lines[i].y - l.y < 18);
+        // column labels are short; a notice that happens to say "date ... details ... credit" is not a header
+        if (near.some((l) => l.cells.some((c) => c.str.trim().length > 40))) continue;
+        const text = near.map((l) => l.text).join(" ").toLowerCase();
+        // the header names a date, a description and at least one money column
+        if (!/date/.test(text) || !/(narration|description|particulars|details|remarks)/.test(text)) continue;
+        if (!/(withdraw|debit|deposit|credit|amount|balance|\bdr\b|\bcr\b)/.test(text)) continue;
+        const cols = {};
+        for (const w of near.flatMap(words)) {
+            const word = w.str.replace(/[()₹:]/g, "").trim();
+            for (const [name, re] of Object.entries(COLUMNS))
+                if (re.test(word) && cols[name] === undefined) cols[name] = (w.x + w.x2) / 2;
+        }
+        if (Object.keys(cols).length) return { index: i + near.length - 1, cols };
+    }
+    return { index: -1, cols: {} };
+}
+
+// Lines that are not entries. Dated lines are skipped only for the balance carried in or out.
+const SKIP_DATED = /\b(opening balance|closing balance|balance (b\/f|c\/f|brought|carried)|brought forward|carried forward|b\/f|c\/f)\b/i;
+const SKIP = /\b(opening balance|closing balance|balance (b\/f|c\/f|brought|carried)|brought forward|carried forward|b\/f|c\/f|grand total|total|statement summary|previous balance|total (amount )?due|minimum (amount )?due)\b/i;
+const CARD = /\b(credit card|card ?no\.?|card number|minimum (amount )?due|total (amount )?due|payment due date)\b/i;
+const BANKS = [
+    ["HDFC Bank", /hdfc/i],
+    ["State Bank of India", /state bank of india|\bsbi\b/i],
+    ["ICICI Bank", /icici/i],
+    ["Karnataka Bank", /karnataka bank/i],
+];
+// Paying the card bill shows on both statements; counted twice it would double the spend, so these are
+// suggested as transfers (left out of totals). The person can switch any row back.
+const CARD_PAYMENT_IN_CARD = /\b(payment|paymt|pymt|thank ?you|autopay|auto ?debit|bbps|neft|imps|upi)\b/i;
+const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt)|autopay.*card|billdesk.*(card|cc)|\bcred\b|hdfc ?card|sbi ?card|icici ?card|amex|card ?bill|\batd\b.*auto ?debit|auto ?debit.*\bcc)/i;
+
+/**
+ * Narrow columns wrap: "1 Dec" over "2026", "01-12-" over "2026", an amount over its "Cr". Each line that
+ * holds an amount starts an entry, and the lines right under it (no amounts of their own) are folded into
+ * it column by column, so every entry comes out as one line again.
+ */
+function entryLines(lines, start) {
+    const body = lines.slice(start);
+    const anchors = body.filter((l) => words(l).some((w) => parseAmount(w.str)));
+    // Some statements (ICICI passbooks) start each description a few points above the line with the date and
+    // amounts. If most entries have text just above them, that text belongs to them, not to the entry before.
+    const above = anchors
+        .map((a) => body.filter((l) => l.page === a.page && !anchors.includes(l) && l.y > a.y && l.y - a.y <= 8).map((l) => l.y - a.y))
+        .filter((d) => d.length)
+        .map((d) => Math.max(...d));
+    const lead = anchors.length > 1 && above.length >= anchors.length * 0.6 ? Math.max(...above) + 1 : 0;
+
+    const blocks = anchors.map((a) => ({ page: a.page, y: a.y, lastY: a.y, cells: a.cells.map((c) => ({ ...c, x2: c.x + (c.w || 0) })), text: a.text }));
+    const fold = (block, line, before) => {
+        for (const c of line.cells) {
+            const x2 = c.x + (c.w || 0);
+            let best = null, overlap = -6; // a few points of slack for ragged edges
+            for (const t of block.cells) {
+                const o = Math.min(t.x2, x2) - Math.max(t.x, c.x);
+                if (o > overlap) (best = t), (overlap = o);
+            }
+            const s = c.str.trim(), t = best?.str.trim();
+            if (best) {
+                best.str = before ? `${s} ${t}` : /[-/]$/.test(t) ? t + s : `${t} ${s}`;
+                best.x = Math.min(best.x, c.x);
+                best.x2 = Math.max(best.x2, x2);
+                best.w = best.x2 - best.x;
+            } else block.cells.push({ ...c, x2 });
+        }
+        block.cells.sort((a, b) => a.x - b.x);
+        block.text = block.cells.map((c) => c.str.trim()).join(" ");
+    };
+    let k = -1; // index of the block the lines below belong to
+    for (const line of body) {
+        const at = anchors.indexOf(line);
+        if (at >= 0) { k = at; continue; }
+        if (SKIP.test(line.text)) { if (k >= 0) blocks[k].lastY = -Infinity; continue; }
+        const next = blocks[k + 1];
+        if (lead && next && next.page === line.page && line.y > next.y && line.y - next.y <= lead) { fold(next, line, true); continue; }
+        const cur = blocks[k];
+        // a wrapped cell sits right under its entry (or under the text already folded into it)
+        if (cur && line.page === cur.page && cur.lastY - line.y < 16) { fold(cur, line, false); cur.lastY = line.y; }
+        else if (cur) cur.lastY = -Infinity; // anything further down is not part of this entry
+    }
+    return blocks;
+}
+
+/** Cleans a description: no long digit runs (card, account or reference numbers), single spaces, at most 200 characters. */
+export function cleanNote(text) {
+    return text
+        .replace(/\(\s*ref\s*#?[^)]*\)?/gi, " ") // "(Ref# 1234...)"
+        .replace(/[xX*]{2,}\d{2,}/g, " ") // masked card numbers like XXXX1234
+        .replace(/\d{6,}/g, " ")
+        .replace(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,}\b/g, " ") // reference codes like H41Z532YYWI
+        .replace(/[/|]+/g, " ")
+        .replace(/\s+/g, " ")
+        .replace(/[\s,.:;-]+$/, "") // no dangling punctuation once numbers are gone
+        .trim()
+        .slice(0, 200);
+}
+
+/**
+ * Reads a statement from its positioned text. Returns {kind: "bank" | "card", bank, rows, opening}.
+ * Each row: {date, description, amount, direction: "in" | "out", sure, transfer}. `sure` is false when the
+ * direction was a guess; `transfer` marks a likely card bill payment.
+ */
+export function readStatement(items) {
+    const lines = toLines(items);
+    const all = lines.map((l) => l.text).join("\n");
+
+    // the bank's name from the top of the first page (descriptions further down name other banks' cards)
+    const top = lines.filter((l) => l.page === 1).slice(0, 8).map((l) => l.text).join("\n");
+    const bank = BANKS.find(([, re]) => re.test(top))?.[0] ?? null;
+    const { index: headerAt, cols } = findColumns(lines);
+    // Withdrawal / Deposit / Balance columns mean a passbook, whatever the fine print mentions
+    const kind = cols.in !== undefined || cols.out !== undefined || cols.balance !== undefined ? "bank" : CARD.test(all) ? "card" : "bank";
+    const hasBalance = cols.balance !== undefined;
+
+    const rows = [];
+    let opening = null;
+    for (const line of entryLines(lines, Math.max(0, headerAt + 1))) {
+        const ws = words(line);
+        // money amounts on the line, with any Cr / Dr written as a separate word right after
+        const amounts = [];
+        ws.forEach((w, k) => {
+            const a = parseAmount(w.str);
+            if (!a) return;
+            const next = ws[k + 1];
+            if (!a.mark && next && MARK.test(next.str)) a.mark = next.str[0].toLowerCase() === "c" ? "cr" : "dr";
+            // HDFC cards put "+" before a credit, often with the rupee sign (read as "C" or "₹") in between
+            const before = ws.slice(Math.max(0, k - 2), k).map((v) => v.str);
+            if (!a.mark && before.includes("+")) a.mark = "cr";
+            amounts.push({ ...a, x: (w.x + w.x2) / 2, k });
+        });
+        if (!amounts.length) continue;
+        // a date among the first few words (some statements start with a serial number)
+        let dateAt = -1, date = null;
+        for (let k = 0; k < Math.min(4, ws.length) && !date; k++) {
+            date = parseDate(ws[k].str) || (ws[k + 2] && parseDate(`${ws[k].str} ${ws[k + 1].str} ${ws[k + 2].str}`));
+            if (date) {
+                dateAt = parseDate(ws[k].str) ? k : k + 2;
+                // only a short serial number may come before the date (a loan or card number means a summary table),
+                // and the date has to sit under the header's Date column
+                const lead = ws.slice(0, k).map((v) => v.str);
+                const offColumn = cols.date !== undefined && Math.abs(ws[k].x - cols.date) > 45 && Math.abs((ws[k].x + ws[k].x2) / 2 - cols.date) > 45;
+                if (lead.some((v) => !/^\d{1,4}\.?$/.test(v)) || offColumn) date = null;
+                break;
+            }
+        }
+        if (!date || SKIP_DATED.test(line.text)) {
+            if (/opening balance|brought forward|balance b\/f|^b\/f/i.test(line.text)) {
+                const a = amounts.at(-1);
+                opening = a.value * (a.mark === "dr" ? -1 : 1);
+            }
+            continue;
+        }
+
+        // which amount is the running balance, and which is the entry
+        let balance = null;
+        let money = amounts;
+        if (hasBalance && amounts.length > 1) {
+            const b = amounts.reduce((p, a) => (Math.abs(a.x - cols.balance) < Math.abs(p.x - cols.balance) ? a : p));
+            if (Math.abs(b.x - cols.balance) < 60) { balance = b; money = amounts.filter((a) => a !== b); }
+        } else if (kind === "bank" && amounts.length > 1) {
+            balance = amounts.at(-1);
+            money = amounts.slice(0, -1);
+        }
+        money = money.filter((a) => a.value > 0);
+        if (!money.length) continue;
+        const entry = money[0];
+
+        let direction = null, sure = false;
+        const prev = rows.length ? rows.at(-1).balance : opening;
+        if (balance && prev != null) {
+            const delta = Math.round((balance.value * (balance.mark === "dr" ? -1 : 1) - prev) * 100) / 100;
+            if (Math.abs(Math.abs(delta) - entry.value) < 0.01) { direction = delta > 0 ? "in" : "out"; sure = true; }
+        }
+        if (!direction && (cols.in !== undefined || cols.out !== undefined)) {
+            const dIn = cols.in === undefined ? Infinity : Math.abs(entry.x - cols.in);
+            const dOut = cols.out === undefined ? Infinity : Math.abs(entry.x - cols.out);
+            if (Math.min(dIn, dOut) < 80) { direction = dIn < dOut ? "in" : "out"; sure = true; }
+        }
+        if (!direction && entry.mark) { direction = entry.mark === "cr" ? "in" : "out"; sure = true; }
+        if (!direction) direction = "out"; // card purchases, or a guess the person can flip
+
+        // description: the words between the date and the first amount, minus other dates and bare numbers
+        const firstAmount = Math.min(...amounts.map((a) => a.k));
+        let from = dateAt + 1; // a value date often follows the transaction date: skip it too
+        if (ws[from] && parseDate(ws[from].str)) from += 1;
+        else if (ws[from + 2] && parseDate(`${ws[from].str} ${ws[from + 1].str} ${ws[from + 2].str}`)) from += 3;
+        const description = ws
+            .slice(from, firstAmount)
+            .map((w) => w.str)
+            .filter((s) => !parseDate(s) && !/^\d+$/.test(s) && !/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) // no dates, serials, times
+            .filter((s) => !/^[+C₹l|]$/.test(s)) // signs and stray glyphs (HDFC's rupee sign comes through as "C")
+            .join(" ");
+        const row = {
+            date,
+            description,
+            amount: entry.value,
+            mark: entry.mark,
+            direction,
+            sure,
+            balance: balance ? balance.value * (balance.mark === "dr" ? -1 : 1) : null,
+        };
+        rows.push(row);
+    }
+
+    // card statements mark only credits (Cr); when this one does, an unmarked row is surely a purchase
+    if (kind === "card" && rows.some((r) => r.mark === "cr")) for (const r of rows) if (!r.mark) r.sure = true;
+    for (const r of rows) {
+        delete r.mark;
+        const raw = r.description;
+        r.original = cleanNote(raw); // the bank's wording without numbers, shown under the sentence for checking
+        r.description = describe(raw, r.direction, kind) ?? tidy(r.original);
+        r.transfer =
+            kind === "card"
+                ? r.direction === "in" && CARD_PAYMENT_IN_CARD.test(r.original) && !/refund|reversal|cashback/i.test(r.original)
+                : r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.original); // the bank's words, not our sentence
+        delete r.balance;
+    }
+    return { kind, bank, rows, opening };
+}

@@ -1,14 +1,56 @@
 // The main screen: headline tiles, charts, the add-entry form, the entries list and contributions.
 import { useEffect, useRef, useState } from "react";
 import Form from "../components/Form.jsx";
+import { api } from "../api.js";
 import Modal from "../components/Modal.jsx";
+import ImportStatement from "../components/ImportStatement.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
 import { money, rupees, share, same, day, change } from "../format.js";
 import { parseEntry } from "../quickAdd.js";
 
 /** Square tiles: revenue / expenses / net (depending on what this user may see) and where it went, then the six-month chart. */
-function Tiles({ data }) {
-    const showIncomeBars = data.history.some((h) => h.revenue);
+const STEPS = [
+    ["week", "Weekly", "Last eight weeks"],
+    ["month", "Monthly", "Last six months"],
+    ["quarter", "Quarterly", "Last six quarters"],
+];
+
+/** Income and expense trend, by week, month or quarter. Months come with the overview; the others are fetched. */
+function TrendCard({ ws }) {
+    const { data, sel, month } = ws;
+    const [step, setStep] = useState(() => localStorage.trendStep || "month");
+    const [points, setPoints] = useState(null);
+    const [error, setError] = useState("");
+    useEffect(() => {
+        localStorage.trendStep = step;
+        if (step === "month") return setPoints(null);
+        let live = true;
+        setError("");
+        api(`/orgs/${sel}/trend?month=${month}&step=${step}`)
+            .then((p) => live && setPoints(p))
+            .catch((e) => live && setError(e.message));
+        return () => (live = false);
+    }, [step, sel, month, data]);
+    const series = step === "month" ? data.history : points;
+    const owner = (series || data.history).some((h) => h.revenue);
+    return (
+        <section className="card trend-card">
+            <h2>
+                {STEPS.find((s) => s[0] === step)[2]} <Legend owner={owner} />
+            </h2>
+            <div className="segmented" role="group" aria-label="Show the trend by">
+                {STEPS.map(([key, label]) => (
+                    <button key={key} type="button" aria-pressed={step === key} onClick={() => setStep(key)}>
+                        {label}
+                    </button>
+                ))}
+            </div>
+            {error ? <p className="error">{error}</p> : series ? <Trend history={series} owner={owner} /> : <div className="chart" aria-busy="true" />}
+        </section>
+    );
+}
+
+function Tiles({ data, ws }) {
     return (
         <>
         <div className="tiles">
@@ -16,6 +58,7 @@ function Tiles({ data }) {
                 <div className="card tile stat in">
                     <span>{data.owner ? "Revenue" : "Your income"}</span>
                     <b>{rupees(data.totals.revenue)}</b>
+                    <small>{change(data.history, "revenue")}</small>
                 </div>
             )}
             <div className="card tile stat out">
@@ -37,12 +80,7 @@ function Tiles({ data }) {
                 <Spend rows={data.spend} />
             </section>
         </div>
-        <section className="card trend-card">
-            <h2>
-                Last six months <Legend owner={showIncomeBars} />
-            </h2>
-            <Trend history={data.history} owner={showIncomeBars} />
-        </section>
+        <TrendCard ws={ws} />
         </>
     );
 }
@@ -310,14 +348,84 @@ const KIND = { normal: null, transfer: "Own transfer", interhouse: "Between hous
 const longDay = (d) =>
     new Date(d + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-/** Everything about one entry, in a window. Delete shows only where the server says the user may. */
+/** Everything about one entry, in a window. Edit and Delete show only where the server says the user may. */
 function EntryDetails({ t, ws, close }) {
     const isIn = t.direction === "in";
+    const [editing, setEditing] = useState(false);
+    const [category, setCategory] = useState(t.category);
+    const [note, setNote] = useState(t.note || "");
+    const [date, setDate] = useState(t.date);
+    const [accountId, setAccountId] = useState(t.accountId);
+    const accounts = ws.data.accounts.filter((a) => a.usable || a.id === t.accountId);
+    const [error, setError] = useState("");
+    const names = ws.data.categories[t.direction] || [];
+    const save = async (e) => {
+        e.preventDefault();
+        setError("");
+        try {
+            await ws.send(`/txns/${t.id}`, { date, accountId, category, note }, "PATCH");
+            close();
+        } catch (err) {
+            setError(err.message);
+        }
+    };
+    if (editing)
+        return (
+            <Modal
+                title={`Edit ${isIn ? "income" : "expense"}`}
+                onClose={close}
+                footer={
+                    <>
+                        <button type="button" className="ghost" onClick={() => setEditing(false)}>
+                            Cancel
+                        </button>
+                        <button type="submit" form="edit-entry">
+                            Save
+                        </button>
+                    </>
+                }
+            >
+                <p className={"entry-amount " + t.direction}>
+                    {isIn ? "+" : "-"} {money(t.amount)}
+                </p>
+                <form id="edit-entry" className="edit-entry" onSubmit={save}>
+                    <label>
+                        Date
+                        <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+                    </label>
+                    <label>
+                        Account
+                        <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                            {!accounts.some((a) => a.id === t.accountId) && <option value={t.accountId}>{t.account}</option>}
+                            {accounts.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                    {a.name} ({a.owner})
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        Category
+                        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                            {(names.includes(category) ? names : [category, ...names]).map((n) => (
+                                <option key={n}>{n}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        Description
+                        <input value={note} maxLength={200} placeholder="What was it for?" onChange={(e) => setNote(e.target.value)} />
+                    </label>
+                    {error && <p className="error">{error}</p>}
+                </form>
+            </Modal>
+        );
     const rows = [
         ["Date", longDay(t.date)],
         ["Category", t.category || "Other"],
         ["Description", t.note || <span className="dim">No description</span>],
         ["Account", `${t.account} (${t.holder})`],
+        t.imported && ["Imported", `${t.imported.source || "From a statement"}, on ${day(t.imported.at)}`],
         ["House", t.house],
         t.kind === "interhouse" && ["Other house", t.otherHouse || <span className="dim">Removed</span>],
     ].filter(Boolean);
@@ -327,6 +435,27 @@ function EntryDetails({ t, ws, close }) {
             onClose={close}
             footer={
                 <>
+                    {t.canDelete && t.imported && (
+                        <button
+                            className="ghost danger-text"
+                            onClick={() =>
+                                ws.confirmDo(
+                                    `Delete all ${t.imported.count} ${t.imported.count === 1 ? "entry" : "entries"} from this import? Use this if the statement was read wrongly.`,
+                                    async () => {
+                                        await ws.send(`/imports/${t.imported.id}`, null, "DELETE");
+                                        close();
+                                    },
+                                )
+                            }
+                        >
+                            Delete whole import
+                        </button>
+                    )}
+                    {t.canDelete && (
+                        <button className="ghost" onClick={() => setEditing(true)}>
+                            Edit
+                        </button>
+                    )}
                     {t.canDelete && (
                         <button
                             className="ghost danger-text"
@@ -348,6 +477,7 @@ function EntryDetails({ t, ws, close }) {
                 {isIn ? "+" : "-"} {money(t.amount)}
             </p>
             {KIND[t.kind] && <span className="badge">{KIND[t.kind]}</span>}
+            {t.imported && <span className="badge imported">Imported</span>}
             <dl className="entry-facts">
                 {rows.map(([k, v]) => (
                     <div key={k}>
@@ -392,6 +522,7 @@ function Entries({ ws }) {
                                     <td>{day(t.date)}</td>
                                     <td className="left">
                                         {t.category}
+                                        {t.imported && <span className="badge imported" title={t.imported.source || "From a statement"}>Imported</span>}
                                         {t.note && <small className="note-line">{t.note}</small>}
                                     </td>
                                     <td>{t.account}</td>
@@ -522,12 +653,21 @@ export default function Overview({ ws }) {
                         </svg>
                         Add expense
                     </button>
+                    <button className="add import" onClick={() => setAdding("import")}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                            <path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3" />
+                        </svg>
+                        Import a statement
+                    </button>
                 </div>
             )}
-            {adding && (
-                <AddEntry ws={ws} kind={adding} close={() => setAdding("")} />
+            {adding === "import" ? (
+                <ImportStatement ws={ws} close={() => setAdding("")} />
+            ) : (
+                adding && <AddEntry ws={ws} kind={adding} close={() => setAdding("")} />
             )}
-            <Tiles data={data} />
+            <Tiles data={data} ws={ws} />
             <Entries ws={ws} />
             <Contributions data={data} />
             {shared.map((s) => (

@@ -31,9 +31,10 @@ export const monthShort = (m) =>
     });
 
 /** Spending this month against last month, e.g. "▲ 12% vs last month". Needs the six-month history. */
-export function change(history) {
-    const [prev, now] = history.slice(-2).map((h) => h.costs);
-    if (!prev) return "No spending last month";
+/** "▲ 12% vs last month" for spending (or for income with field "revenue"). */
+export function change(history, field = "costs") {
+    const [prev, now] = history.slice(-2).map((h) => h[field]);
+    if (!prev) return field === "costs" ? "No spending last month" : "No income last month";
     const pct = Math.round(((now - prev) * 100) / prev);
     return `${pct > 0 ? "▲" : pct < 0 ? "▼" : ""} ${Math.abs(pct)}% vs last month`;
 }

@@ -10,6 +10,13 @@ export const authLimiter = rateLimit({
     message: { error: "Too many tries. Wait 15 minutes and try again." }, // JSON, like every other error
 });
 
+/** Statement imports write up to 500 entries each, so they get their own, looser limit. */
+export const importLimiter = rateLimit({
+    windowMs: 15 * 60e3,
+    limit: 30,
+    message: { error: "Too many imports. Wait 15 minutes and try again." },
+});
+
 /**
  * Reads the Bearer token and puts the user's id on req.uid. A token issued before the user's
  * last password change is refused, so changing or resetting a password signs out everywhere else.
