@@ -118,6 +118,8 @@ model ImportBatch {
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   source    String?  // e.g. "HDFC Bank credit card statement"
+  closing   Decimal? @db.Decimal(14, 2) // the statement's closing balance, when it printed one
+  closingOn DateTime? @db.Date // the date of that balance (the statement's last entry)
   createdAt DateTime @default(now())
   txns      Txn[]
 }

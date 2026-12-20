@@ -54,6 +54,7 @@ export async function getOverview(uid, id, month, scope) {
             owner: a.owner ? label(a.owner) : "Joint",
             usable,
             canShare: mine && usable,
+            canSetBalance: mine && usable, // holder, or anyone on a joint account: may anchor it on a statement's closing balance
             canDelete: usable,
         };
     });

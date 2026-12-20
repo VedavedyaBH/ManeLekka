@@ -7,6 +7,7 @@ import { rootOf } from "../utils/tree.js";
 import { hasRole, ADMIN } from "./accessService.js";
 import { usableAccount } from "./accountService.js";
 import { categoriesFor } from "./categoryService.js";
+import { balancesFor } from "./netWorthService.js";
 
 const MAX_ROWS = 500;
 const NOTE_MAX = 200;
@@ -15,7 +16,10 @@ const KINDS = ["normal", "transfer"]; // between-houses entries are added by han
 /**
  * Adds the approved rows to one account. Rows already in the account (same date, amount and direction)
  * are skipped, so importing the same statement twice adds nothing. The new entries share one ImportBatch, so
- * they show as imported and can be removed together. Returns {ok, added, skipped, importId}.
+ * they show as imported and can be removed together. With `closing` {balance, date} (the statement's closing balance,
+ * for the account's holder, or anyone on a joint account) the import also anchors the account's balance: from then on
+ * it is that balance plus later entries, until a later statement's closing balance. Removing the import removes that.
+ * Returns {ok, added, skipped, importId, balance: {closing, date, was} | null}.
  */
 export async function importEntries(uid, body) {
     const { accountId, rows } = body ?? {};
@@ -61,16 +65,44 @@ export async function importEntries(uid, body) {
         return false;
     });
 
-    if (!fresh.length) return { ok: true, added: 0, skipped: clean.length, importId: null };
+    const closing = readClosing(body.closing, account.mine);
+    if (!fresh.length && !closing) return { ok: true, added: 0, skipped: clean.length, importId: null, balance: null };
+    // what the app made the balance on the closing date, with these entries but before this statement's balance
+    let was = null;
+    if (closing) {
+        const end = new Date(closing.date);
+        const dayAfter = new Date(end.getTime() + 86400000);
+        const before = (await balancesFor([account], dayAfter)).get(account.id).balance;
+        const added = fresh.filter((r) => r.date <= closing.date).reduce((s, r) => s + (r.direction === "in" ? 1 : -1) * Number(r.amount), 0);
+        was = Math.round((before + added) * 100) / 100;
+    }
     const source = String(body.source ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null; // "HDFC Bank card statement"
     const batch = await db.$transaction(async (tx) => {
-        const b = await tx.importBatch.create({ data: { accountId: account.id, userId: uid, source } });
-        await tx.txn.createMany({
-            data: fresh.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null, importId: b.id })),
+        const b = await tx.importBatch.create({
+            data: { accountId: account.id, userId: uid, source, ...(closing ? { closing: closing.balance.toFixed(2), closingOn: new Date(closing.date) } : {}) },
         });
+        if (fresh.length)
+            await tx.txn.createMany({
+                data: fresh.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null, importId: b.id })),
+            });
         return b;
     });
-    return { ok: true, added: fresh.length, skipped: clean.length - fresh.length, importId: batch.id };
+    return {
+        ok: true,
+        added: fresh.length,
+        skipped: clean.length - fresh.length,
+        importId: batch.id,
+        balance: closing ? { closing: closing.balance, date: closing.date, was } : null,
+    };
+}
+
+/** The statement's closing balance {balance, date}, or null when there is none or the user may not set it. */
+function readClosing(c, mine) {
+    if (!c || !mine) return null;
+    const balance = Math.round(Number(c.balance) * 100) / 100;
+    if (!Number.isFinite(balance) || Math.abs(balance) >= 1e12) fail(400, "The closing balance does not look right");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(c.date ?? "") || isNaN(new Date(c.date))) fail(400, "The closing balance needs a date");
+    return { balance, date: c.date };
 }
 
 /** Removes everything one import added. Same permission as deleting an entry in that account. */

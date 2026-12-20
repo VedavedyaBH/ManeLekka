@@ -23,6 +23,40 @@ const round = (n) => Math.round(n * 100) / 100;
 const tomorrow = () => new Date(Date.now() + 86400000);
 // The accounts a balance sheet covers: your own (mine), or every account you may see in those orgs (house).
 const accountsIn = (uid, mine, orgIds) => (mine ? { orgId: { in: orgIds }, ownerId: uid } : { orgId: { in: orgIds }, OR: visibleTo(uid) });
+const signed = (rows) => rows.reduce((s, r) => s + (r.direction === "in" ? 1 : -1) * Number(r._sum.amount || 0), 0);
+
+/**
+ * Each account's balance before `until`, as a Map of id to {balance, statement} (statement: the date of the closing
+ * balance it is anchored on, or null). An account whose statement was imported with a
+ * closing balance is anchored on the latest one: that balance, plus entries after its date. Others start from the
+ * starting balance (Account.opening). Every entry counts here, transfers and between-houses ones included.
+ */
+export async function balancesFor(accounts, until, skipBatch = null) {
+    const out = new Map();
+    if (!accounts.length) return out;
+    const ids = accounts.map((a) => a.id);
+    const anchors = await db.importBatch.findMany({
+        where: { accountId: { in: ids }, closing: { not: null }, ...(skipBatch ? { id: { not: skipBatch } } : {}) },
+        orderBy: [{ closingOn: "desc" }, { createdAt: "desc" }],
+        distinct: ["accountId"],
+    });
+    const rows = await db.txn.groupBy({ by: ["accountId", "direction"], _sum: { amount: true }, where: { accountId: { in: ids }, date: { lt: until } } });
+    for (const a of accounts) {
+        const anchor = anchors.find((b) => b.accountId === a.id);
+        let start = Number(a.opening);
+        if (anchor) {
+            // the closing balance, less everything up to and including its date, is the balance the entries build on
+            const upTo = await db.txn.groupBy({ by: ["direction"], _sum: { amount: true }, where: { accountId: a.id, date: { lte: anchor.closingOn } } });
+            start = Number(anchor.closing) - signed(upTo);
+        }
+        out.set(a.id, {
+            balance: round(start + signed(rows.filter((r) => r.accountId === a.id))),
+            statement: anchor ? anchor.closingOn.toISOString().slice(0, 10) : null,
+        });
+    }
+    return out;
+}
+
 // Category names that sound like an investment or a loan, for the "not linked yet" note.
 const LOOKS_LINKED = /invest|loan|emi\b|\bsip\b|mutual|deposit|\bfd\b|\brd\b|gold|shares?\b|stocks?\b|\bppf\b|\bnps\b|\bepf\b|bonds?\b/i;
 
@@ -41,18 +75,9 @@ export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = nu
         where: { orgId: { in: ids }, ownerId: mine ? uid : null },
         orderBy: { createdAt: "asc" },
     });
-    // The totals leave out every entry in a category linked to an investment or a loan (and all transfers), so the
-    // cash those entries moved is worked out here, once per category, across all the accounts in view.
-    const linked = await linkedCategories(ids[0]);
-    let movedFromCash = 0;
-    if (linked.length) {
-        const rows = await db.txn.groupBy({
-            by: ["direction"],
-            _sum: { amount: true },
-            where: { category: { in: linked }, date: { lt: until }, kind: { in: ["normal", "transfer"] }, account: accountsHere(ids) },
-        });
-        for (const r of rows) movedFromCash += (r.direction === "out" ? 1 : -1) * Number(r._sum.amount || 0);
-    }
+    // Cash and bank is what the accounts hold: each one's balance, from its latest imported closing balance or its
+    // starting balance, moved by every entry (transfers between your own accounts cancel out across them).
+    const balances = await balancesFor(accountRows, until);
     const holdings = await Promise.all(
         holdingRows.map(async (h) => {
             let out = 0, inn = 0;
@@ -88,8 +113,7 @@ export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = nu
             };
         }),
     );
-    const opening = accountRows.reduce((s, a) => s + Number(a.opening), 0);
-    const cash = round(opening + t.revenue - t.costs - movedFromCash);
+    const cash = round(accountRows.reduce((s, a) => s + balances.get(a.id).balance, 0));
     const sum = (type) => round(holdings.filter((h) => h.type === type).reduce((s, h) => s + h.value, 0));
     const assets = sum("asset");
     const liabilities = sum("liability");
@@ -105,6 +129,7 @@ export async function netWorthFor(orgs, ids, uid, roles, mine = false, asOf = nu
             name: a.name,
             owner: a.owner ? label(a.owner) : "Joint",
             opening: Number(a.opening),
+            ...balances.get(a.id),
             canEdit: !a.ownerId ? hasRole(roles, a.orgId, ["owner", "admin", "member"]) : a.ownerId === uid,
         })),
         holdings,

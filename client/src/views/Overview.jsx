@@ -1,5 +1,5 @@
 // The main screen: headline tiles, charts, the add-entry form, the entries list and contributions.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, Fragment } from "react";
 import Form from "../components/Form.jsx";
 import { api } from "../api.js";
 import Modal from "../components/Modal.jsx";
@@ -535,22 +535,22 @@ function Pager({ page, pages, setPage, count }) {
     const near = [...new Set([0, page - 1, page, page + 1, pages - 1])].filter((p) => p >= 0 && p < pages).sort((a, b) => a - b);
     return (
         <nav className="pager" aria-label="Pages of entries">
-            <span className="dim">
+            <span className="dim pager-count">
                 {page * PAGE + 1}–{Math.min(count, (page + 1) * PAGE)} of {count}
             </span>
-            <button className="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
-                Previous
+            <button className="ghost" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                <span aria-hidden="true">‹</span><span className="pager-word"> Previous</span>
             </button>
             {near.map((p, i) => (
-                <span key={p}>
-                    {i > 0 && p - near[i - 1] > 1 && <span className="dim gap">…</span>}
+                <Fragment key={p}>
+                    {i > 0 && p - near[i - 1] > 1 && <span className="dim gap" aria-hidden="true">…</span>}
                     <button className="ghost" aria-current={p === page ? "page" : undefined} onClick={() => setPage(p)}>
                         {p + 1}
                     </button>
-                </span>
+                </Fragment>
             ))}
-            <button className="ghost" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
-                Next
+            <button className="ghost" aria-label="Next page" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
+                <span className="pager-word">Next </span><span aria-hidden="true">›</span>
             </button>
         </nav>
     );
