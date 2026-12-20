@@ -84,7 +84,7 @@ const BALANCE = {
     ],
 };
 
-// Full-width centred cards, above the two-card deck (the deck is built for exactly two).
+// Open sections (no card): heading and text on the left, the points in columns beside them.
 const WIDE = [IMPORT, BALANCE];
 
 const NUMBERS = [
@@ -301,24 +301,24 @@ export default function Landing({ onSignIn }) {
                 </section>
             ))}
 
-            <section className="lp-import">
-                <div className="lp-wrap lp-wide">
-                    {WIDE.map((c) => (
-                        <article key={c.id} id={c.id} className="lp-card lp-reveal">
+            {WIDE.map((c) => (
+                <section key={c.id} id={c.id} className="lp-feature">
+                    <div className="lp-wrap lp-feature-in lp-reveal">
+                        <div>
                             <h2>{c.title}</h2>
                             <p className="lp-sub">{c.text}</p>
-                            <ul className="lp-points">
-                                {c.points.map(([h, t]) => (
-                                    <li key={h}>
-                                        <b>{h}</b>
-                                        <span>{t}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </article>
-                    ))}
-                </div>
-            </section>
+                        </div>
+                        <ul className="lp-feature-points">
+                            {c.points.map(([h, t]) => (
+                                <li key={h}>
+                                    <b>{h}</b>
+                                    <span>{t}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </section>
+            ))}
 
             <section className="lp-more">
                 <div className="lp-wrap lp-more-grid deck" ref={deck}>
