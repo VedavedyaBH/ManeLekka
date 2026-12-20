@@ -184,7 +184,7 @@ td.left,th.left{text-align:left}
 .lp-links{display:flex;gap:1.6rem;margin-right:auto;margin-left:1rem;color:var(--dim);font-weight:500}
 .lp-links a:hover{color:var(--ink)}
 .lp-nav .lp-btn{min-height:40px}
-.lp-hero{text-align:center;padding:4.5rem 0 3rem;background:linear-gradient(180deg,#eef8f5 0%,#fff 70%)}
+.lp-hero{text-align:center;padding:4.5rem 0 3rem;background:#fff}
 .lp-hero .lp-sub{max-width:36rem;margin:0 auto 1.8rem}
 .lp-ctas{display:flex;gap:.7rem;justify-content:center;flex-wrap:wrap;margin:0 0 3.2rem}
 .lp-caption{color:var(--dim);margin:1.4rem 0 0;font-size:.95rem}
