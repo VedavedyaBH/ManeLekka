@@ -1,4 +1,4 @@
 import { handle } from "./handle.js";
-import { parseStatement } from "../services/importService.js";
+import { importEntries } from "../services/importService.js";
 
-export const importStatement = handle(() => parseStatement());
+export const importMany = handle((req) => importEntries(req.uid, req.body));

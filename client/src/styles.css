@@ -108,13 +108,50 @@ nav .locked{display:flex;align-items:center;gap:.35rem;padding:.35rem .7rem;colo
 td.left,th.left{text-align:left}
 .note-line{display:block;max-width:260px;white-space:normal;color:var(--dim);font-size:.78rem}
 /* Add income / Add expense: two equal buttons across the full width */
-.add-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.6rem;margin:0 0 .9rem}
+.add-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:0 0 .9rem}
+.add-row .add.out:first-child{grid-column:1/-1} /* members only have Add expense */
 .add-row .add{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:46px;border-radius:12px;font-size:.95rem}
 .add-row .add{color:var(--text);font-weight:600}
 .add-row .add.in{background:color-mix(in srgb,var(--in) 16%,transparent);border-color:color-mix(in srgb,var(--in) 45%,transparent)}
 .add-row .add.out{background:color-mix(in srgb,var(--out) 16%,transparent);border-color:color-mix(in srgb,var(--out) 45%,transparent)}
 .add-row .add.in svg{color:var(--in)}.add-row .add.out svg{color:var(--out)}
 .add-row .add:hover{filter:brightness(1.25)}
+/* the import button spans the whole row under the two add buttons */
+.add-row .add.import{grid-column:1/-1;background:transparent;border:1px dashed var(--line);color:var(--dim);font-weight:500;min-height:40px}
+.add-row .add.import:hover{color:var(--text);border-color:var(--teal);filter:none}
+/* Import a statement (components/ImportStatement.jsx) */
+.import .privacy{display:flex;gap:.5rem;align-items:flex-start;color:var(--dim);font-size:.85rem}
+.import .privacy svg{flex:none;margin-top:.15rem;color:var(--teal)}
+.file-pick{display:grid;justify-items:center;gap:.3rem;padding:1.4rem 1rem;margin:.6rem 0;border:1.5px dashed var(--line);border-radius:14px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.file-pick:hover,.file-pick:focus-within{border-color:var(--teal);background:#0f2220}
+.file-pick input{position:absolute;opacity:0;width:1px;height:1px}
+.file-pick svg{color:var(--teal)}.file-pick span{font-weight:600}.file-pick small{color:var(--dim)}
+.unlock{display:grid;gap:.5rem;margin:.4rem 0 .8rem}.unlock p{margin:0;font-size:.88rem}
+.import-account{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.4rem 0 .8rem}.import-account span{color:var(--dim)}
+.import-table td,.import-table th{vertical-align:middle}
+.import-table tr.off td{opacity:.45}
+.import-table select{padding:.25rem .4rem;font-size:.85rem;min-height:32px}
+.import-desc{display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem;max-width:300px;font-size:.88rem;overflow-wrap:anywhere;white-space:normal}
+.import-table td.amt{font-variant-numeric:tabular-nums;white-space:nowrap}
+.import-table td.amt.in{color:var(--in)}.import-table td.amt.transfer{color:var(--dim)}
+.badge.warn{border-color:var(--sand);color:var(--sand);flex:none}
+.import-sum{font-size:.85rem}
+.import input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--teal)}
+.select-all{display:inline-flex;align-items:center;gap:.45rem;margin:0 0 .3rem;color:var(--dim);font-size:.88rem;cursor:pointer}
+/* phones: each entry becomes a compact block instead of a wide table row */
+@media(max-width:600px){
+.import-table thead{display:none}
+.import-table,.import-table tbody{display:block}
+.import-table tr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"chk date amt" "chk desc desc" "chk type type";column-gap:.4rem;padding:.7rem 0;border-bottom:1px solid var(--line)}
+.import-table td{display:block;border:0;padding:0;text-align:left;min-width:0} /* cells may shrink, long descriptions wrap */
+.import-table td:nth-child(1){grid-area:chk;padding-top:.1rem}
+.import-table td:nth-child(2){grid-area:date;color:var(--dim);font-size:.82rem}
+.import-table td:nth-child(3){grid-area:desc;margin:.25rem 0}
+.import-table td:nth-child(4){grid-area:type}
+.import-table td:nth-child(5){grid-area:amt;text-align:right}
+.import-desc{max-width:none}
+.import .scroll{overflow:visible}
+}
 /* Entries: each row opens its details */
 .entries tbody tr{cursor:pointer;transition:background .15s}
 .entries tbody tr:hover{background:#142422}

@@ -48,9 +48,11 @@ export function useWorkspace(enabled) {
     }, [enabled, sel, month, view]);
 
     /** Calls the API, then refreshes everything on screen. Errors are thrown to the caller (usually <Form>). */
+    /** Calls the API, reloads everything, and returns the API's reply. */
     const send = async (...args) => {
-        await api(...args);
+        const reply = await api(...args);
         await load();
+        return reply;
     };
     /** Asks first, then runs the action; failures show in the error line. */
     const confirmDo = (message, action) => {

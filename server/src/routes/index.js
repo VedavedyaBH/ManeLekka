@@ -1,6 +1,6 @@
 // Every endpoint in one place. Who may call each one is enforced in the matching service.
 import { Router } from "express";
-import { authLimiter, requireAuth } from "../middleware/auth.js";
+import { authLimiter, importLimiter, requireAuth } from "../middleware/auth.js";
 import * as auth from "../controllers/authController.js";
 import * as user from "../controllers/userController.js";
 import * as org from "../controllers/orgController.js";
@@ -11,7 +11,7 @@ import * as category from "../controllers/categoryController.js";
 import * as link from "../controllers/linkController.js";
 import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
-import { importStatement } from "../controllers/importController.js";
+import { importMany } from "../controllers/importController.js";
 
 const r = Router();
 
@@ -60,6 +60,7 @@ r.post("/orgs/:id/accounts", account.create);
 r.patch("/accounts/:id", account.update);
 r.delete("/accounts/:id", account.remove);
 r.post("/txns", txn.create);
+r.post("/txns/import", importLimiter, importMany); // entries approved from a statement
 r.delete("/txns/:id", txn.remove);
 
 // App admins (ADMIN_EMAILS): invite requests
@@ -67,6 +68,5 @@ r.get("/admin/invites", invite.list);
 r.post("/admin/invites/:id/approve", invite.approve);
 r.post("/admin/invites/:id/reject", invite.reject);
 
-r.post("/import", importStatement); // placeholder
 
 export default r;

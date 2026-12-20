@@ -205,6 +205,12 @@ export default function Guide({ ws }) {
                         <Ui>Between houses</Ui> for money one house sends another. Neither counts as spending.
                     </li>
                     <li>Tap any entry in the list to see all its details. To delete it, choose <Ui>Delete</Ui> there.</li>
+                    <li>
+                        To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card
+                        statement (HDFC, SBI, ICICI, Karnataka Bank and similar). It is read on your device; the file and its
+                        password are never uploaded. Check the list, untick what you don't want, and add the rest. Paying the card
+                        bill is marked as a transfer so it isn't counted twice, and entries already in the account are skipped.
+                    </li>
                 </ol>
             </section>
 

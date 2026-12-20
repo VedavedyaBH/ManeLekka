@@ -7,7 +7,7 @@ import { errorHandler } from "./middleware/errorHandler.js";
 const app = express();
 // On Vercel requests arrive through its proxy; trust it so rate limiting sees the real client IP.
 if (process.env.VERCEL) app.set("trust proxy", 1);
-app.use(express.json());
+app.use(express.json({ limit: "512kb" })); // room for a statement import of up to 500 entries
 app.use("/api", routes);
 
 // After `npm run build` in client/, the API also serves the website.
