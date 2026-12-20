@@ -18,7 +18,7 @@ const fullYear = (y) => (y.length === 2 ? 2000 + Number(y) : Number(y));
 
 /** "05/12/2026", "5-12-26", "05.12.2026", "05 Dec 2026", "05-Dec-26", "2026-12-05" -> "2026-12-05" (day first). */
 export function parseDate(text) {
-    const s = text.trim();
+    const s = text.trim().replace(/[|,;:]+$/, ""); // HDFC writes "17/11/2026| 21:56"
     let m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
     let d, mo, y;
     if (m) [, d, mo, y] = m;
@@ -86,6 +86,7 @@ const COLUMNS = {
     out: /^(withdrawals?|debits?|dr\.?|withdrawal ?amt\.?|debit ?amount)$/i,
     in: /^(deposits?|credits?|cr\.?|deposit ?amt\.?|credit ?amount)$/i,
     amount: /^(amount|amt\.?)$/i,
+    date: /^(date|txn ?date|transaction ?date)$/i,
     balance: /^(balance|closing ?balance)$/i,
 };
 
@@ -167,10 +168,13 @@ function entryLines(lines, start) {
 /** Cleans a description: no long digit runs (card, account or reference numbers), single spaces, at most 200 characters. */
 export function cleanNote(text) {
     return text
+        .replace(/\(\s*ref\s*#?[^)]*\)?/gi, " ") // "(Ref# 1234...)"
         .replace(/[xX*]{2,}\d{2,}/g, " ") // masked card numbers like XXXX1234
         .replace(/\d{6,}/g, " ")
+        .replace(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,}\b/g, " ") // reference codes like H41Z532YYWI
         .replace(/[/|]+/g, " ")
         .replace(/\s+/g, " ")
+        .replace(/[\s,.:;-]+$/, "") // no dangling punctuation once numbers are gone
         .trim()
         .slice(0, 200);
 }
@@ -201,6 +205,9 @@ export function readStatement(items) {
             if (!a) return;
             const next = ws[k + 1];
             if (!a.mark && next && MARK.test(next.str)) a.mark = next.str[0].toLowerCase() === "c" ? "cr" : "dr";
+            // HDFC cards put "+" before a credit, often with the rupee sign (read as "C" or "₹") in between
+            const before = ws.slice(Math.max(0, k - 2), k).map((v) => v.str);
+            if (!a.mark && before.includes("+")) a.mark = "cr";
             amounts.push({ ...a, x: (w.x + w.x2) / 2, k });
         });
         if (!amounts.length) continue;
@@ -208,7 +215,15 @@ export function readStatement(items) {
         let dateAt = -1, date = null;
         for (let k = 0; k < Math.min(4, ws.length) && !date; k++) {
             date = parseDate(ws[k].str) || (ws[k + 2] && parseDate(`${ws[k].str} ${ws[k + 1].str} ${ws[k + 2].str}`));
-            if (date) dateAt = parseDate(ws[k].str) ? k : k + 2;
+            if (date) {
+                dateAt = parseDate(ws[k].str) ? k : k + 2;
+                // only a short serial number may come before the date (a loan or card number means a summary table),
+                // and the date has to sit under the header's Date column
+                const lead = ws.slice(0, k).map((v) => v.str);
+                const offColumn = cols.date !== undefined && Math.abs(ws[k].x - cols.date) > 45 && Math.abs((ws[k].x + ws[k].x2) / 2 - cols.date) > 45;
+                if (lead.some((v) => !/^\d{1,4}\.?$/.test(v)) || offColumn) date = null;
+                break;
+            }
         }
         if (!date || SKIP_DATED.test(line.text)) {
             if (/opening balance|brought forward|balance b\/f|^b\/f/i.test(line.text)) {
@@ -255,6 +270,7 @@ export function readStatement(items) {
             .slice(from, firstAmount)
             .map((w) => w.str)
             .filter((s) => !parseDate(s) && !/^\d+$/.test(s) && !/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) // no dates, serials, times
+            .filter((s) => !/^[+C₹l|]$/.test(s)) // signs and stray glyphs (HDFC's rupee sign comes through as "C")
             .join(" ");
         const row = {
             date,
