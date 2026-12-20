@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Form from "../../components/Form.jsx";
 import AccountRow from "../../components/AccountRow.jsx";
+import RowMenu from "../../components/RowMenu.jsx";
 import { api, saveToken } from "../../api.js";
 import { same } from "../../format.js";
 
@@ -13,10 +14,12 @@ const until = (d) =>
 export const ProfileSection = ({ ws: { data, send } }) => (
     <section className="card">
         <h2>Your username</h2>
+        <p>{data.me}</p>
         <Form
+            toggle="Change username"
             action="Save"
             onSubmit={(v) => send("/me", v, "PATCH")}
-            fields={[["name", data.me]]}
+            fields={[["name", "New username", null, null, data.me]]}
         />
     </section>
 );
@@ -28,6 +31,7 @@ export const PasswordSection = () => {
         <section className="card">
             <h2>Your password</h2>
             <Form
+                toggle="Change password"
                 action="Change password"
                 onSubmit={async (v) => {
                     setDone("");
@@ -47,10 +51,13 @@ export const PasswordSection = () => {
 export const RenameSection = ({ ws: { org, sel, send } }) => (
     <section className="card">
         <h2>Name</h2>
+        <p>{org?.name}</p>
         <Form
-            action="Rename"
+            key={sel}
+            toggle="Rename"
+            action="Save"
             onSubmit={(v) => send(`/orgs/${sel}`, v, "PATCH")}
-            fields={[["name", "New name for " + org?.name]]}
+            fields={[["name", "New name", null, null, org?.name]]}
         />
     </section>
 );
@@ -94,6 +101,7 @@ export const CategoriesSection = ({ ws: { data, sel, send, confirmDo } }) => (
                     </p>
                 )}
                 <Form
+                    toggle="Add a category"
                     action="Add category"
                     onSubmit={(v) => send(`/orgs/${sel}/categories`, v)}
                     fields={[
@@ -133,9 +141,9 @@ export const AccountsSection = ({
         ))}
         {data.canAdd && (
             <>
-                <h2>Add an account</h2>
                 <Form
                     key={sel}
+                    toggle="Add an account"
                     action="Add account"
                     onSubmit={(v) => send(`/orgs/${sel}/accounts`, v)}
                     fields={[
@@ -172,41 +180,31 @@ export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => {
                 <div className="row" key={m.userId}>
                     <span>{m.name}</span>
                     <span className="badge">{m.role}</span>
-                    {m.canReset && (
-                        <button
-                            className="ghost"
-                            onClick={() =>
-                                confirmDo(
-                                    `Create a one-time password reset code for ${m.name}? Any earlier code stops working.`,
-                                    async () => {
-                                        setReset(null);
-                                        const r = await api(`/orgs/${sel}/members/${m.userId}/reset-code`, {});
-                                        setReset({ name: m.name, ...r });
-                                    },
-                                )
-                            }
-                        >
-                            Reset password
-                        </button>
-                    )}
-                    {m.canRemove && (
-                        <button
-                            className="ghost"
-                            onClick={() =>
-                                confirmDo(
-                                    `Remove ${m.name} from ${org?.name}?`,
-                                    () =>
-                                        send(
-                                            `/orgs/${sel}/members/${m.userId}`,
-                                            null,
-                                            "DELETE",
-                                        ),
-                                )
-                            }
-                        >
-                            Remove
-                        </button>
-                    )}
+                    <RowMenu
+                        label={`Actions for ${m.name}`}
+                        items={[
+                            m.canReset && [
+                                "Reset password",
+                                () =>
+                                    confirmDo(
+                                        `Create a one-time password reset code for ${m.name}? Any earlier code stops working.`,
+                                        async () => {
+                                            setReset(null);
+                                            const r = await api(`/orgs/${sel}/members/${m.userId}/reset-code`, {});
+                                            setReset({ name: m.name, ...r });
+                                        },
+                                    ),
+                            ],
+                            m.canRemove && [
+                                `Remove from ${org?.name}`,
+                                () =>
+                                    confirmDo(`Remove ${m.name} from ${org?.name}?`, () =>
+                                        send(`/orgs/${sel}/members/${m.userId}`, null, "DELETE"),
+                                    ),
+                                true,
+                            ],
+                        ]}
+                    />
                 </div>
             ))
         ) : (
@@ -220,6 +218,7 @@ export const PeopleSection = ({ ws: { data, org, sel, send, confirmDo } }) => {
             </p>
         )}
         <Form
+            toggle="Add a person"
             action="Add person"
             onSubmit={(v) => send(`/orgs/${sel}/members`, v)}
             fields={[
@@ -251,12 +250,14 @@ export const HousesSection = ({ ws: { org, others, sel, send } }) => (
     <section className="card">
         <h2>Houses</h2>
         <Form
-            action="Add house under this"
+            toggle="Add a house under this"
+            action="Add house"
             onSubmit={(v) => send("/orgs", { ...v, parentId: sel })}
             fields={[["name", "House name"]]}
         />
         {org?.type === "house" && (
             <Form
+                toggle="Move this house"
                 action="Move house"
                 onSubmit={(v) => send(`/orgs/${sel}/parent`, v, "PATCH")}
                 fields={[["parentId", "New parent", others]]}
@@ -278,6 +279,7 @@ export const AssociatesSection = ({ ws: { data, sel, send, confirmDo } }) => {
                 This organisation’s ID: <code>{sel}</code>
             </p>
             <Form
+                toggle="Share totals with a family"
                 action="Share totals"
                 onSubmit={(v) => send(`/orgs/${sel}/links`, v)}
                 fields={[
@@ -300,20 +302,19 @@ export const AssociatesSection = ({ ws: { data, sel, send, confirmDo } }) => {
                                 .filter(Boolean)
                                 .join(", ") || "Nothing"}
                         </span>
-                        <button
-                            className="ghost"
-                            onClick={() =>
-                                confirmDo(`Stop sharing totals with ${l.name}?`, () =>
-                                    send(
-                                        `/orgs/${sel}/links/${l.viewerOrgId}`,
-                                        null,
-                                        "DELETE",
-                                    ),
-                                )
-                            }
-                        >
-                            Stop
-                        </button>
+                        <RowMenu
+                            label={`Actions for ${l.name}`}
+                            items={[
+                                [
+                                    "Stop sharing",
+                                    () =>
+                                        confirmDo(`Stop sharing totals with ${l.name}?`, () =>
+                                            send(`/orgs/${sel}/links/${l.viewerOrgId}`, null, "DELETE"),
+                                        ),
+                                    true,
+                                ],
+                            ]}
+                        />
                     </div>
                 ))
             ) : (
@@ -338,22 +339,19 @@ export const SharedViewsSection = ({
                             ? "Expenses and income"
                             : "Expenses only"}
                     </span>
-                    <button
-                        className="ghost"
-                        onClick={() =>
-                            confirmDo(
-                                `Stop ${g.name} viewing ${org.name}?`,
+                    <RowMenu
+                        label={`Actions for ${g.name}`}
+                        items={[
+                            [
+                                "Remove access",
                                 () =>
-                                    send(
-                                        `/orgs/${sel}/grants/${g.userId}`,
-                                        null,
-                                        "DELETE",
+                                    confirmDo(`Stop ${g.name} viewing ${org.name}?`, () =>
+                                        send(`/orgs/${sel}/grants/${g.userId}`, null, "DELETE"),
                                     ),
-                            )
-                        }
-                    >
-                        Remove
-                    </button>
+                                true,
+                            ],
+                        ]}
+                    />
                 </div>
             ))
         ) : (
@@ -361,6 +359,7 @@ export const SharedViewsSection = ({
         )}
         {data.candidates.length > 0 && (
             <Form
+                toggle="Give a house owner access"
                 action="Give access"
                 onSubmit={(v) => send(`/orgs/${sel}/grants`, v)}
                 fields={[

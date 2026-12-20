@@ -1,13 +1,36 @@
 // Houses and the organisation tree. Only the Super Owner adds, moves or deletes houses.
 import { db } from "../db.js";
 import { fail } from "../errors.js";
-import { below } from "../utils/tree.js";
+import { below, rootOf } from "../utils/tree.js";
 import { access, need, ADMIN, SUPER } from "./accessService.js";
 
-/** Every org the user can reach (their own tree, plus houses shared with them). */
+/**
+ * The organisation tree for the sidebar: every org the user can reach, plus the orgs above them
+ * marked `locked` (name only, so a house owner sees "Gokula" above their houses without its data).
+ * A user's own registration group is left out while it is empty and they belong to another family.
+ */
 export async function listTree(uid) {
     const { orgs, roles } = await access(uid);
-    return orgs.filter((o) => roles.has(o.id));
+    const reachable = orgs.filter((o) => roles.has(o.id));
+
+    const ownEmpty = new Set();
+    for (const g of reachable.filter((o) => !o.parentId && roles.get(o.id).includes("owner"))) {
+        const elsewhere = reachable.some((o) => rootOf(orgs, o.id).id !== g.id);
+        if (!elsewhere || orgs.some((o) => o.parentId === g.id)) continue;
+        const [accounts, people] = await Promise.all([
+            db.account.count({ where: { orgId: g.id } }),
+            db.membership.count({ where: { orgId: g.id } }),
+        ]);
+        if (!accounts && people === 1) ownEmpty.add(g.id);
+    }
+
+    const shown = reachable.filter((o) => !ownEmpty.has(o.id));
+    const locked = new Map();
+    for (const o of shown) {
+        for (let p = orgs.find((x) => x.id === o.parentId); p; p = orgs.find((x) => x.id === p.parentId))
+            if (!roles.has(p.id)) locked.set(p.id, { id: p.id, parentId: p.parentId, type: p.type, name: p.name, locked: true });
+    }
+    return [...shown, ...locked.values()];
 }
 
 /** parent = the group makes a sister house; parent = a house makes a sub-house. */

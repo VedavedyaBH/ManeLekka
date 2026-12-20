@@ -295,6 +295,7 @@ export default function Overview({ ws }) {
                     of this house.
                 </p>
             )}
+            {data.canAdd && <QuickAdd ws={ws} />}
             <Tiles data={data} />
             {data.canAdd && (
                 <p className="actions">
@@ -311,7 +312,6 @@ export default function Overview({ ws }) {
             {adding && (
                 <AddEntry ws={ws} kind={adding} close={() => setAdding("")} />
             )}
-            {data.canAdd && <QuickAdd ws={ws} />}
             <Entries ws={ws} />
             <Contributions data={data} />
             {shared.map((s) => (

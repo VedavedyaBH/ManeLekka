@@ -30,6 +30,12 @@ scripts/   vercel-build.mjs: builds both for Vercel
 ## Quick add
 On the Overview, type something like "Spent 300 on groceries", "2k petrol yesterday" or "received salary 85000". ManeLekka fills in an entry (amount, income or expense, category, account, date) for you to check and save. It's rule based, with no AI: see `client/src/quickAdd.js` for the words it knows.
 
+## Install on a phone
+- **Android (Chrome):** open the site, then the menu (☰) → Install app, or Chrome's own "Install app" / "Add to Home screen".
+- **iPhone (Safari):** tap Share, then "Add to Home Screen".
+
+It opens full screen like an app. Your data still comes from the server, so you need a connection to see or add entries.
+
 ## Not built yet
 Statement parsing, splits, budgets, balance sheet, 2FA, editing entries, row-level security, tests.
 

@@ -50,5 +50,8 @@ th,td{padding:.45rem;border-bottom:1px solid var(--line);text-align:right;white-
 .menu{position:absolute;right:.75rem;top:100%;margin-top:.4rem;z-index:4;min-width:190px;display:grid;gap:.5rem;justify-items:start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.8rem;box-shadow:0 10px 30px #0008;animation:pop .18s ease both}
 .menu button{width:100%}@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}}
 .row{display:flex;gap:.5rem;align-items:center;margin:.4rem 0}.row span:first-child{flex:1}
+nav .locked{display:flex;align-items:center;gap:.35rem;padding:.35rem .7rem;color:var(--dim);font-weight:600;cursor:default}nav .locked svg{flex:none}
+.reveal{margin:.2rem 0}.rowmenu{position:relative;display:inline-block}.dots{width:34px;padding:0;font-size:1.1rem;line-height:1}
+.rowmenu .menu{right:0;top:100%;min-width:210px}.rowmenu .menu button{white-space:normal;text-align:left}.card:has(.rowmenu .menu){position:relative;z-index:5}.danger-text{color:var(--rose)!important}
 .x{min-height:26px;width:26px;padding:0;background:transparent;border-color:var(--line);color:var(--dim)}.x:hover{color:var(--rose);border-color:var(--rose);background:transparent}
 .chip{display:inline-flex;gap:.4rem;align-items:center;margin:0 .4rem .4rem 0}.danger{border-color:#5a2f2a}

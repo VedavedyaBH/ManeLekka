@@ -15,13 +15,17 @@ export function useWorkspace(enabled) {
     const [view, setView] = useState(VIEWS[0]);
     const [error, setError] = useState("");
 
-    /** Reloads the tree and the data for the selected org. Defaults to the user's group on first load. */
+    /**
+     * Reloads the tree and the data for the selected org. On first load it picks the user's own group,
+     * else the first org they can open (orgs marked `locked` are only labels in the tree).
+     */
     const load = async () => {
         try {
             const tree = await api("/tree");
             setOrgs(tree);
+            const open = tree.filter((o) => !o.locked);
             const id =
-                sel || tree.find((o) => o.type === "group")?.id || tree[0]?.id;
+                sel || open.find((o) => o.type === "group")?.id || open[0]?.id;
             setSel(id);
             if (id) {
                 setData(await api(`/orgs/${id}?month=${month}`));
@@ -55,7 +59,9 @@ export function useWorkspace(enabled) {
     };
 
     const org = orgs.find((o) => o.id === sel);
-    const others = orgs.filter((o) => o.id !== sel).map((o) => [o.id, o.name]); // [id, name] pairs for dropdowns
+    const others = orgs
+        .filter((o) => o.id !== sel && !o.locked)
+        .map((o) => [o.id, o.name]); // [id, name] pairs for dropdowns
 
     return {
         orgs,
