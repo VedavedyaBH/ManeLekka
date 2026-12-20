@@ -269,7 +269,7 @@ td.left,th.left{text-align:left}
 .lp-foot{border-top:1px solid var(--line);padding:1.6rem 0;color:var(--dim);font-size:.9rem}
 .lp-foot-in{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem}
 .lp-more{padding:4.5rem 0;background:#fff}
-.lp-import{padding:4.5rem 0 0;background:#fff}
+.lp-import{padding:4.5rem 0 0;background:#fff}.lp-wide{display:grid;gap:1.4rem}
 .lp-import .lp-card{max-width:760px;margin:0 auto;text-align:center;scroll-margin-top:86px}
 .lp-import .lp-card h2{font-size:clamp(1.4rem,2.6vw,1.9rem)}
 /* card headings in a deep teal (5.7:1 on white, 5.1:1 on the light teal card) */

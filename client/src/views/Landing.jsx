@@ -49,7 +49,7 @@ const MORE = [
         id: "report",
         pill: "Statements",
         title: "Statements for the month and the quarter",
-        text: "A clean statement, category by category, with each person's contribution.",
+        text: "An income statement, category by category, with each person's contribution, and the balance sheet underneath.",
         points: [
             ["Month and quarter", "Side by side, with the change from last month."],
             ["Who contributed", "Income and expenses split by person."],
@@ -67,9 +67,25 @@ const IMPORT = {
     points: [
         ["Read on your device", "The PDF and its password never leave your phone or computer. Only the entries you approve are saved."],
         ["HDFC, SBI, ICICI, Karnataka Bank", "Passbooks and card statements, with income, expenses and card bill payments told apart."],
+        ["Your own rules", "Tell it once that a Paytm autopay is an investment, and every statement after files it there."],
         ["Fix anything later", "Change an entry's date, account, category or description, or remove a whole import in one go."],
     ],
 };
+
+const BALANCE = {
+    id: "balance",
+    pill: "Balance sheet",
+    title: "A balance sheet for your home",
+    text: "Cash and bank, investments and borrowings, added up to your net assets, the way a company keeps its books.",
+    points: [
+        ["Investments and loans that keep up", "Every SIP you record adds to your mutual funds. Every EMI pays the loan down."],
+        ["Yours and the family's", "Everyone sees their own balance sheet. Owners also see the whole house's."],
+        ["In the monthly report", "The income statement and the balance sheet, ready to print."],
+    ],
+};
+
+// Full-width centred cards, above the two-card deck (the deck is built for exactly two).
+const WIDE = [IMPORT, BALANCE];
 
 const NUMBERS = [
     ["4", "roles, from Super Owner to viewer"],
@@ -256,7 +272,7 @@ export default function Landing({ onSignIn }) {
                     <h2 className="lp-reveal">Built for every part of home money</h2>
                     <div className="lp-pill-row lp-reveal lp-d1">
                         <a href="#top">Quick add</a>
-                        {[BLOCKS[0], IMPORT, ...MORE, BLOCKS[1]].map((b) => (
+                        {[BLOCKS[0], ...WIDE, ...MORE, BLOCKS[1]].map((b) => (
                             <a key={b.id} href={`#${b.id}`}>
                                 {b.pill}
                             </a>
@@ -286,19 +302,21 @@ export default function Landing({ onSignIn }) {
             ))}
 
             <section className="lp-import">
-                <div className="lp-wrap">
-                    <article id={IMPORT.id} className="lp-card lp-reveal">
-                        <h2>{IMPORT.title}</h2>
-                        <p className="lp-sub">{IMPORT.text}</p>
-                        <ul className="lp-points">
-                            {IMPORT.points.map(([h, t]) => (
-                                <li key={h}>
-                                    <b>{h}</b>
-                                    <span>{t}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    </article>
+                <div className="lp-wrap lp-wide">
+                    {WIDE.map((c) => (
+                        <article key={c.id} id={c.id} className="lp-card lp-reveal">
+                            <h2>{c.title}</h2>
+                            <p className="lp-sub">{c.text}</p>
+                            <ul className="lp-points">
+                                {c.points.map(([h, t]) => (
+                                    <li key={h}>
+                                        <b>{h}</b>
+                                        <span>{t}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </article>
+                    ))}
                 </div>
             </section>
 
