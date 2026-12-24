@@ -30,14 +30,25 @@ const SENDERS = [
     "canarabank.com", "unionbankofindia.co.in", "federalbank.co.in", "aubank.in", "rblbank.com", "idbibank.com",
     "southindianbank.com", "kvb.co.in", "bandhanbank.com", "americanexpress.com", "sc.com", "hsbc.co.in", "onecard.app",
 ];
+// Private emails banks also send, left out of the Gmail search so they are never fetched: one-time passwords and
+// codes, passwords and PINs, sign-ins and security notices, card details, KYC and account statements (attachments).
+const PRIVATE = [
+    "otp", '"one time password"', '"one-time password"', '"verification code"', '"security code"', '"secure code"',
+    "password", "passcode", "pin", "mpin", "tpin", "cvv", "login", '"log in"', '"sign in"', "signin", "security",
+    '"new device"', "registration", "kyc", "beneficiary", "payee", "statement", "e-statement", "authenticate",
+    "authentication", '"reset"', "unlock", "blocked",
+];
+const PRIVATE_QUERY = `-subject:(${PRIVATE.join(" OR ")}) -has:attachment`;
+// A last check on the text itself: anything that looks like a code or password email is dropped before reading
+const PRIVATE_TEXT = /\b(otp|one[- ]time password|verification code|security code|passcode|cvv|password|m?pin)\b[^\n]{0,60}?\b(is|:)\s*(?=[A-Z0-9]*\d)[A-Z0-9]{4,8}\b|\b\d{4,8}\b[^.\n]{0,20}\b(is your|is the)\b[^.\n]{0,20}\b(otp|code|password|pin)\b/i;
 const DAY = 86400000;
 const NEAR_DAYS = 3; // an alert and a statement line this many days apart can be the same money
 
-export const gmailReady = () => !!(config.googleClientId && config.googleClientSecret && redirectUri());
+export const gmailReady = () => !!(config.googleClientId && config.googleClientSecret && config.gmailTokenKey && redirectUri());
 const redirectUri = () => config.googleRedirectUri || (config.appUrl && `${config.appUrl}/api/gmail/callback`);
 
-// ---- the stored token, encrypted with a key derived from JWT_SECRET ------------------------------------------------
-const key = () => Buffer.from(hkdfSync("sha256", config.jwtSecret, "manelekka", "gmail refresh token", 32));
+// ---- the stored token, encrypted with its own secret (GMAIL_TOKEN_KEY), not the one that signs logins ------------
+const key = () => Buffer.from(hkdfSync("sha256", config.gmailTokenKey, "manelekka", "gmail refresh token", 32));
 function seal(text) {
     const iv = randomBytes(12);
     const c = createCipheriv("aes-256-gcm", key(), iv);
@@ -238,7 +249,7 @@ export async function syncGmail(uid, force = false) {
     const started = new Date();
     // from the last check (less a day, as Gmail's "after:" counts whole seconds and mail can arrive late)
     const from = Math.floor(Math.max(link.since.getTime(), (link.lastSyncAt?.getTime() ?? 0) - DAY) / 1000);
-    const q = `from:(${[...SENDERS, ...link.senders].join(" OR ")}) after:${from}`;
+    const q = `from:(${[...SENDERS, ...link.senders].join(" OR ")}) ${PRIVATE_QUERY} after:${from}`;
     const get = async (url) => {
         const res = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
         if (!res.ok) throw Object.assign(new Error("gmail"), { status: res.status });
@@ -272,7 +283,8 @@ export async function syncGmail(uid, force = false) {
         try {
             const m = await get(`${GMAIL}/messages/${id}?format=full`);
             const header = (n) => m.payload?.headers?.find((h) => h.name.toLowerCase() === n)?.value ?? "";
-            const alert = readAlert({ subject: header("subject"), text: textOf(m.payload) });
+            const subject = header("subject"), text = textOf(m.payload);
+            const alert = PRIVATE_TEXT.test(`${subject}\n${text}`) ? null : readAlert({ subject, text });
             if (alert) {
                 alert.date ??= indiaDay(Number(m.internalDate));
                 result = await file(uid, id, alert, accounts, batches);

@@ -13,6 +13,7 @@ const {
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
     GOOGLE_REDIRECT_URI,
+    GMAIL_TOKEN_KEY,
 } = process.env;
 
 if (!DATABASE_URL || !JWT_SECRET || !INVITE_CODE) {
@@ -41,4 +42,6 @@ export const config = {
     googleClientId: GOOGLE_CLIENT_ID,
     googleClientSecret: GOOGLE_CLIENT_SECRET,
     googleRedirectUri: GOOGLE_REDIRECT_URI,
+    // Encrypts the stored Gmail access (a long random string, kept apart from JWT_SECRET). Gmail alerts are off without it.
+    gmailTokenKey: GMAIL_TOKEN_KEY,
 };
