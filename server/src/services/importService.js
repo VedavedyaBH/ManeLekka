@@ -13,6 +13,8 @@ import { convert, homeOf, rateOn } from "./fxService.js";
 const MAX_ROWS = 500;
 const NOTE_MAX = 200;
 const KINDS = ["normal", "transfer"]; // between-houses entries are added by hand
+const DAY = 86400000;
+const NEAR_DAYS = 3; // an alert and a statement line this many days apart can be the same money
 
 /**
  * Adds the approved rows to one account. Rows already in the account (same date, amount and direction)
@@ -47,27 +49,47 @@ export async function importEntries(uid, body) {
         return { date: r.date, amount: amount.toFixed(2), direction, kind, category: r.category, note: note || null };
     });
 
-    // skip what is already there: each existing entry cancels one matching row (amounts as the bank shows them)
+    // skip what is already there: each existing entry cancels one matching row (amounts as the bank shows them).
+    // Entries from Gmail alerts may carry a date a few days off the statement's, so they are matched within NEAR_DAYS
+    // and taken over by this import (its date and description win) rather than added twice.
     const dates = clean.map((r) => r.date).sort();
     const existing = await db.txn.findMany({
-        where: { accountId: account.id, date: { gte: new Date(dates[0]), lte: new Date(dates.at(-1)) } },
-        select: { date: true, amount: true, origAmount: true, direction: true },
+        where: {
+            accountId: account.id,
+            date: { gte: new Date(new Date(dates[0]).getTime() - NEAR_DAYS * DAY), lte: new Date(new Date(dates.at(-1)).getTime() + NEAR_DAYS * DAY) },
+        },
+        select: { id: true, date: true, amount: true, origAmount: true, direction: true, importId: true, import: { select: { email: true } } },
     });
     const key = (date, amount, direction) => `${date}|${Number(amount).toFixed(2)}|${direction}`;
     const seen = new Map();
+    const emailed = []; // entries from alerts, each takes over at most one row
     for (const t of existing) {
+        if (t.import?.email) {
+            emailed.push(t);
+            continue;
+        }
         const k = key(t.date.toISOString().slice(0, 10), t.origAmount ?? t.amount, t.direction);
         seen.set(k, (seen.get(k) ?? 0) + 1);
     }
+    const adopt = []; // [entry, row]
     const fresh = clean.filter((r) => {
         const k = key(r.date, r.amount, r.direction);
-        if (!seen.get(k)) return true;
-        seen.set(k, seen.get(k) - 1);
+        if (seen.get(k)) {
+            seen.set(k, seen.get(k) - 1);
+            return false;
+        }
+        const day = new Date(r.date).getTime();
+        const near = emailed
+            .filter((t) => t.direction === r.direction && Math.abs(Number(t.origAmount ?? t.amount) - Number(r.amount)) < 0.005 && Math.abs(t.date.getTime() - day) <= NEAR_DAYS * DAY)
+            .sort((a, b) => Math.abs(a.date.getTime() - day) - Math.abs(b.date.getTime() - day))[0];
+        if (!near) return true;
+        emailed.splice(emailed.indexOf(near), 1);
+        adopt.push([near, r]);
         return false;
     });
 
     const closing = readClosing(body.closing, account.mine);
-    if (!fresh.length && !closing) return { ok: true, added: 0, skipped: clean.length, importId: null, balance: null };
+    if (!fresh.length && !adopt.length && !closing) return { ok: true, added: 0, skipped: clean.length, matched: 0, importId: null, balance: null };
     // what the app made the balance on the closing date, with these entries but before this statement's balance
     let was = null;
     if (closing) {
@@ -98,12 +120,17 @@ export async function importEntries(uid, body) {
             await tx.txn.createMany({
                 data: stored.map((r) => ({ ...r, accountId: account.id, date: new Date(r.date), counterOrgId: null, importId: b.id })),
             });
+        // emailed entries join this import with the statement's date and description; their category stays
+        for (const [t, r] of adopt) await tx.txn.update({ where: { id: t.id }, data: { importId: b.id, date: new Date(r.date), ...(r.note ? { note: r.note } : {}) } });
+        const left = [...new Set(adopt.map(([t]) => t.importId))];
+        if (left.length) await tx.importBatch.deleteMany({ where: { id: { in: left }, email: true, txns: { none: {} } } });
         return b;
     });
     return {
         ok: true,
         added: fresh.length,
-        skipped: clean.length - fresh.length,
+        skipped: clean.length - fresh.length - adopt.length,
+        matched: adopt.length, // entries from Gmail alerts this statement took over
         importId: batch.id,
         balance: closing ? { closing: closing.balance, date: closing.date, was } : null,
     };

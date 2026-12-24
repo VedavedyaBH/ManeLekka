@@ -497,7 +497,7 @@ function EntryDetails({ t, ws, close }) {
         ["Description", t.note || <span className="dim">No description</span>],
         t.orig && ["In " + t.orig.currency, `${moneyIn(t.orig.amount, t.orig.currency)} at ${t.orig.rate} each`],
         ["Account", `${t.account} (${t.holder})`],
-        t.imported && ["Imported", `${t.imported.source || "From a statement"}, on ${day(t.imported.at)}`],
+        t.imported && (t.imported.email ? ["Added from", "A bank alert in Gmail"] : ["Imported", `${t.imported.source || "From a statement"}, on ${day(t.imported.at)}`]),
         ["House", t.house],
         t.kind === "interhouse" && ["Other house", t.otherHouse || <span className="dim">Removed</span>],
     ].filter(Boolean);
@@ -514,7 +514,9 @@ function EntryDetails({ t, ws, close }) {
                             className="ghost danger-text"
                             onClick={() =>
                                 ws.confirmDo(
-                                    `Delete all ${t.imported.count} ${t.imported.count === 1 ? "entry" : "entries"} from this import? Use this if the statement was read wrongly.`,
+                                    t.imported.email
+                                        ? `Delete all ${t.imported.count} ${t.imported.count === 1 ? "entry" : "entries"} added from Gmail in that check? Use this if alerts were read wrongly.`
+                                        : `Delete all ${t.imported.count} ${t.imported.count === 1 ? "entry" : "entries"} from this import? Use this if the statement was read wrongly.`,
                                     async () => {
                                         await ws.send(`/imports/${t.imported.id}`, null, "DELETE");
                                         close();
@@ -555,7 +557,7 @@ function EntryDetails({ t, ws, close }) {
                 {isIn ? "+" : "-"} {money(t.amount)}
             </p>
             {KIND[t.kind] && <span className="badge">{KIND[t.kind]}</span>}
-            {t.imported && <span className="badge imported">Imported</span>}
+            {t.imported && <span className="badge imported">{t.imported.email ? "Gmail" : "Imported"}</span>}
             <dl className="entry-facts">
                 {rows.map(([k, v]) => (
                     <div key={k}>
@@ -690,7 +692,11 @@ function Entries({ ws }) {
                                     <td>{day(t.date)}</td>
                                     <td className="left">
                                         {t.category}
-                                        {t.imported && <span className="badge imported" title={t.imported.source || "From a statement"}>Imported</span>}
+                                        {t.imported && (
+                                            <span className="badge imported" title={t.imported.email ? "Added from a bank alert in Gmail" : t.imported.source || "From a statement"}>
+                                                {t.imported.email ? "Gmail" : "Imported"}
+                                            </span>
+                                        )}
                                         {(ws.data.linked || []).includes(t.category) && (
                                             <span className="badge imported" title="Moves money on the balance sheet. Not counted as income or expense.">
                                                 Balance sheet

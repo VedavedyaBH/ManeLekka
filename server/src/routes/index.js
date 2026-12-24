@@ -15,6 +15,7 @@ import * as invite from "../controllers/inviteController.js";
 import * as nw from "../controllers/netWorthController.js";
 import { importMany, removeImport } from "../controllers/importController.js";
 import * as statements from "../controllers/statementController.js";
+import * as gmail from "../controllers/gmailController.js";
 
 const r = Router();
 
@@ -25,9 +26,20 @@ r.post("/auth/forgot", authLimiter, auth.forgot); // emails a reset code
 r.post("/auth/reset", authLimiter, auth.reset); // new password with an emailed or Super Owner code
 r.post("/invites", authLimiter, invite.request); // "Request an invite" on the landing page
 r.get("/cron/statements", statements.cron); // Vercel cron, daily; needs Authorization: Bearer CRON_SECRET
+r.get("/gmail/callback", gmail.callback); // Google returns here; the signed state names the person
 
 // Everything below needs a valid login token
 r.use(requireAuth);
+
+// Gmail bank alerts (each person's own)
+r.get("/gmail", gmail.status);
+r.post("/gmail/connect", gmail.connect);
+r.post("/gmail/disconnect", gmail.disconnect);
+r.post("/gmail/sync", gmail.sync);
+r.patch("/gmail/senders", gmail.setSenders);
+r.get("/gmail/alerts", gmail.pending);
+r.post("/gmail/alerts/:id", gmail.addPending);
+r.delete("/gmail/alerts/:id", gmail.dismiss);
 
 r.patch("/me", user.renameSelf);
 r.patch("/me/password", authLimiter, user.changeOwnPassword);
