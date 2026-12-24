@@ -15,6 +15,7 @@ export default function AccountRow({ a, save, remove, home, currencies = [] }) {
                 <span className="badge">{a.sharing}</span>
                 <span className="badge">{a.owner}</span>
                 {a.currency && a.currency !== home && <span className="badge" title="Entries convert to the home currency at each day's rate">{a.currency}</span>}
+                {a.alertDigits && <span className="badge" title="Bank alerts from Gmail that show this number are added here">Alerts {a.alertDigits}</span>}
                 <RowMenu
                     label={`Actions for ${a.name}`}
                     items={[
@@ -55,6 +56,16 @@ export default function AccountRow({ a, save, remove, home, currencies = [] }) {
                     <option key={c}>{c}</option>
                 ))}
             </select>
+            {a.canSetBalance && (
+                <input
+                    name="alertDigits"
+                    aria-label="Number shown in bank alerts"
+                    placeholder="Alerts show (last digits)"
+                    inputMode="numeric"
+                    defaultValue={a.alertDigits ?? ""}
+                    title="The account or card number as bank alert emails show it, e.g. 2007 for XX2007. Used for Gmail alerts."
+                />
+            )}
             <button>Save</button>
             <button type="button" className="ghost" onClick={() => setEditing(false)}>
                 Cancel

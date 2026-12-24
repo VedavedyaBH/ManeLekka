@@ -13,6 +13,7 @@ import {
     SharedViewsSection,
     DeleteHouseSection,
 } from "./settings/sections.jsx";
+import GmailSection from "./settings/GmailSection.jsx";
 
 export default function Settings({ ws }) {
     const { data, org } = ws;
@@ -22,6 +23,7 @@ export default function Settings({ ws }) {
             <ProfileSection ws={ws} />
             <PasswordSection />
             <StatementsSection />
+            <GmailSection ws={ws} />
             {data.canManage && <RenameSection ws={ws} />}
             <CategoriesSection ws={ws} />
             <AccountsSection ws={ws} />

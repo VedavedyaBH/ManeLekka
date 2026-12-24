@@ -12,6 +12,7 @@ const STEPS = [
     ["share", "Share with another family"],
     ["access", "Let a house owner view another house"],
     ["passwords", "Passwords"],
+    ["gmail", "Add entries from bank alerts"],
     ["phone", "Use it on your phone"],
 ];
 
@@ -343,9 +344,39 @@ export default function Guide({ ws }) {
                 </ol>
             </section>
 
+            <section className="card" id="gmail">
+                <h2>
+                    <span className="step">9</span>Add entries from bank alerts
+                </h2>
+                <ol>
+                    <li>
+                        In <Ui>Settings</Ui> under <Ui>Bank alerts from Gmail</Ui>, choose <Ui>Connect Gmail</Ui> and
+                        allow read access. Only emails from banks and card issuers are read, and only the amount, date and
+                        who was paid are kept.
+                    </li>
+                    <li>
+                        Under <Ui>Accounts</Ui>, edit each of your accounts and cards and enter the number its alerts show
+                        (2007 for "Card XX2007"). Alerts for that number are added to that account, with a category from
+                        your <Ui>Rules</Ui>.
+                    </li>
+                    <li>
+                        Alerts are checked when you open the app and once a day, or press <Ui>Check now</Ui>. Ones the app
+                        can't place wait under <Ui>To check</Ui>; pick the account and add them, or dismiss them.
+                    </li>
+                    <li>
+                        Nothing is counted twice: an alert for money already entered is skipped, and importing a statement
+                        later takes over the entries that came from alerts. Their badge reads <Ui>Gmail</Ui>.
+                    </li>
+                    <li>
+                        Bank missing? Add the address its alerts come from under <Ui>Bank senders</Ui>. Only house owners
+                        add income, so others' credit alerts are left out.
+                    </li>
+                </ol>
+            </section>
+
             <section className="card" id="phone">
                 <h2>
-                    <span className="step">9</span>Use it on your phone
+                    <span className="step">10</span>Use it on your phone
                 </h2>
                 <p>
                     Open ManeLekka in your phone's browser, then choose <Ui>Install app</Ui> from the ☰ menu. On an

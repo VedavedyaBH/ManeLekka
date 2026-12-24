@@ -44,6 +44,9 @@ model User {
   holdings    Holding[]
   mailPref    MailPref?
   mailLogs    MailLog[]
+  gmailLink   GmailLink?
+  emailsSeen  EmailSeen[]
+  alerts      EmailPending[]
 }
 // Statements by email: one row per person who changed the defaults (no row = monthly and quarterly on, the 5th).
 model MailPref {
@@ -109,6 +112,7 @@ model Account {
   sharing Sharing
   opening Decimal @default(0) @db.Decimal(14, 2) // balance before the first entry in the app, for net worth (in the account's currency)
   currency String @default("INR") // the account's own currency; set when it has no entries yet
+  alertDigits String? // the account or card number as bank alert emails show it ("0516", "2007"), to file alerts here
   txns    Txn[]
   imports ImportBatch[]
   rules   Rule[]
@@ -148,6 +152,7 @@ model ImportBatch {
   closingOn DateTime? @db.Date // the date of that balance (the statement's last entry)
   createdAt DateTime @default(now())
   txns      Txn[]
+  email     Boolean  @default(false) // entries added from bank alert emails, not a statement
 }
 model Category {
   orgId     String    @db.Uuid
@@ -253,4 +258,44 @@ model FxRate {
   date  DateTime @db.Date
   rate  Decimal  @db.Decimal(18, 8)
   @@id([base, quote, date])
+}
+
+// Gmail connected for bank alerts: the person allowed read access; the refresh token is kept encrypted (AES-256-GCM).
+model GmailLink {
+  userId      String    @id @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email       String    // the Gmail address
+  token       String    // encrypted refresh token
+  since       DateTime  // alerts from this time on are read
+  lastSyncAt  DateTime?
+  error       String?   // why the last check failed, e.g. Google asked to connect again
+  senders     String[]  @default([]) // the person's own extra senders to read, e.g. "alerts@mybank.com" or "mybank.com"
+  connectedAt DateTime  @default(now())
+}
+
+// Every alert email already looked at, added or not, so it is never read twice.
+model EmailSeen {
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId String
+  result    String   // added | duplicate | review | ignored
+  at        DateTime @default(now())
+  @@id([userId, messageId])
+}
+
+// Alerts that need the person: no account matched, or income they may not add themselves.
+model EmailPending {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId   String
+  date        DateTime  @db.Date
+  amount      Decimal   @db.Decimal(14, 2)
+  direction   Direction
+  kind        Kind      @default(normal)
+  description String
+  digits      String?
+  reason      String
+  createdAt   DateTime  @default(now())
+  @@unique([userId, messageId])
 }

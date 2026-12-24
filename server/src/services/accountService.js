@@ -26,7 +26,14 @@ export async function usableAccount(uid, id) {
 }
 
 /** owner: 'me', 'joint', or a user id (Super Owner adding an account for a member). */
-export async function createAccount(uid, orgId, { name, sharing, owner, currency }) {
+/** The number bank alert emails show for an account ("0516"), digits only; null to clear it. */
+function readDigits(v) {
+    const digits = String(v ?? "").replace(/\D/g, "");
+    if (digits && (digits.length < 3 || digits.length > 20)) fail(400, "Enter at least the last 3 digits of the account or card, as alerts show them");
+    return digits || null;
+}
+
+export async function createAccount(uid, orgId, { name, sharing, owner, currency, alertDigits }) {
     const { orgs } = await need(uid, orgId, WRITE);
     const cur = currency ? String(currency).toUpperCase() : homeOf(orgs, orgId); // the family's, unless chosen
     if (!isCurrency(cur)) fail(400, "Choose a currency");
@@ -38,7 +45,7 @@ export async function createAccount(uid, orgId, { name, sharing, owner, currency
         await need(uid, orgId, SUPER);
         await need(ownerId, orgId, WRITE); // the member must be able to use the house
     }
-    await db.account.create({ data: { orgId, ownerId, name, sharing, currency: cur } });
+    await db.account.create({ data: { orgId, ownerId, name, sharing, currency: cur, alertDigits: readDigits(alertDigits) } });
     return { ok: true };
 }
 
@@ -52,6 +59,8 @@ export async function updateAccount(uid, id, body) {
     if (!account.ownerId && sharing === "private")
         fail(400, "A joint account cannot be private");
     const data = { name, sharing };
+    // for Gmail alerts: only the holder's (or a joint account's) alerts are filed here, so only they set it
+    if (body.alertDigits !== undefined && account.mine) data.alertDigits = readDigits(body.alertDigits);
     // the currency only changes while the account is empty: its entries were converted at their own rates
     if (body.currency && body.currency !== account.currency) {
         if (!isCurrency(body.currency)) fail(400, "Choose a currency");

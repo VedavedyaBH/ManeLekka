@@ -58,6 +58,7 @@ export async function getOverview(uid, id, month, scope) {
             canRules: usable && has(a.orgId, ADMIN), // may add import rules for this account
             canShare: mine && usable,
             canSetBalance: mine && usable, // holder, or anyone on a joint account: may anchor it on a statement's closing balance
+            alertDigits: mine && usable ? a.alertDigits : undefined, // the number Gmail alerts show, for its holder
             canDelete: usable,
         };
     });
@@ -73,7 +74,7 @@ export async function getOverview(uid, id, month, scope) {
         include: {
             account: { include: { owner: true } },
             counterOrg: { select: { name: true } },
-            import: { select: { id: true, source: true, createdAt: true, _count: { select: { txns: true } } } },
+            import: { select: { id: true, source: true, email: true, createdAt: true, _count: { select: { txns: true } } } },
         },
         orderBy: { date: "desc" },
         take: 1000, // the Overview shows them 25 to a page
@@ -101,6 +102,7 @@ export async function getOverview(uid, id, month, scope) {
             imported: t.import && {
                 id: t.import.id,
                 source: t.import.source,
+                email: t.import.email, // added from Gmail alerts, not a statement
                 at: t.import.createdAt.toISOString().slice(0, 10),
                 count: t.import._count.txns,
             },

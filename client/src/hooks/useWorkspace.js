@@ -20,7 +20,15 @@ export function useWorkspace(enabled) {
     };
     const [shared, setShared] = useState([]); // totals other families share with this user
     const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-    const [view, setView] = useState(VIEWS[0]);
+    // back from Google's Gmail page: "#settings-gmail=<message>" opens Settings with that message
+    const [gmailNote] = useState(() => {
+        const m = location.hash.match(/^#settings-gmail=(.*)$/);
+        if (!m) return "";
+        history.replaceState(null, "", location.pathname);
+        const msg = decodeURIComponent(m[1]);
+        return msg === "connected" ? "Gmail connected. Checking for alerts now." : msg;
+    });
+    const [view, setView] = useState(gmailNote ? "Settings" : VIEWS[0]);
     const [error, setError] = useState("");
 
     /**
@@ -61,7 +69,14 @@ export function useWorkspace(enabled) {
         }
     }, [enabled, sel, month, view, scope]);
 
-    /** Calls the API, then refreshes everything on screen. Errors are thrown to the caller (usually <Form>). */
+    // new bank alerts in Gmail, once per visit; the server skips it quietly when Gmail isn't connected
+    useEffect(() => {
+        if (!enabled) return;
+        api("/gmail/sync", { force: !!gmailNote })
+            .then((r) => r.added && load())
+            .catch(() => {});
+    }, [enabled]);
+
     /** Calls the API, reloads everything, and returns the API's reply. */
     const send = async (...args) => {
         const reply = await api(...args);
@@ -97,6 +112,7 @@ export function useWorkspace(enabled) {
         send,
         confirmDo,
         sheet,
+        gmailNote,
         scope,
         setScope,
     };
