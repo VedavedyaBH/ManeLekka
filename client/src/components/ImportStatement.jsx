@@ -7,7 +7,8 @@ import { api } from "../api.js";
 import { PasswordField } from "./Form.jsx";
 import ImportOrders from "./ImportOrders.jsx";
 import NewCategories from "./NewCategories.jsx";
-import { credit, money, moneyIn, day, usedSoFar } from "../format.js";
+import { money, moneyIn, day } from "../format.js";
+import { useAiConsent } from "./AiConsent.jsx";
 import { firstRule } from "../statement/rules.js";
 import { guessCategory } from "../quickAdd.js";
 
@@ -43,12 +44,13 @@ export default function ImportStatement({ ws, close }) {
     const [rows, setRows] = useState([]);
     const [accountId, setAccountId] = useState("");
     const [result, setResult] = useState(null);
-    const [ai, setAi] = useState(null); // {ready, cost}: cost only for app admins
+    const [ai, setAi] = useState(null); // {ready}
+    const [consent, dialog] = useAiConsent();
     const [paper, setPaper] = useState({ from: null, to: "", due: "" }); // a card statement's period, date and total due
     // on a card statement: whether its purchases or the bill that pays for them count as the expense
     const [count, setCount] = useState(localStorage.cardCount === "bill" ? "bill" : "purchases");
     const [sorting, setSorting] = useState(false);
-    const [sorted, setSorted] = useState(null); // {done, left, used}
+    const [sorted, setSorted] = useState(null); // {done, left, ideas, ids}
 
     const names = (dir) => data.categories[dir];
     const guess = (text, dir) => guessCategory(text, names(dir), dir) ?? (names(dir).includes("Other") ? "Other" : names(dir)[0]);
@@ -149,19 +151,16 @@ export default function ImportStatement({ ws, close }) {
     // ---- Sort with AI: only rows no rule or person has decided ----
     const toSort = (list) => list.filter((r) => r.pick && !r.ruled && !r.touched && !r.ai && (r.type === "out" || r.type === "in"));
     const waiting = toSort(rows);
-    const different = new Set(waiting.map((r) => `${r.type}|${r.description}|${r.original}`.toLowerCase())).size;
     useEffect(() => {
-        if (!found || !different || sorting) return;
-        let live = true;
-        const t = setTimeout(() => api(`/orgs/${ws.sel}/sort?count=${different}`).then((x) => live && setAi(x)).catch(() => {}), 300);
-        return () => ((live = false), clearTimeout(t));
-    }, [found, different, sorting]);
+        if (found) api(`/orgs/${ws.sel}/sort`).then(setAi).catch(() => {});
+    }, [found, ws.sel]);
 
     async function sortWithAi() {
         const batch = waiting;
         setSorting(true);
         setError("");
         try {
+            if (!(await consent())) return;
             const reply = await api(`/orgs/${ws.sel}/sort`, {
                 rows: batch.map((r) => ({ direction: r.type, amount: r.amount, text: r.description, original: r.original, date: r.date })),
             });
@@ -174,8 +173,7 @@ export default function ImportStatement({ ws, close }) {
                 }),
             );
             const done = reply.categories.filter(Boolean).length;
-            setSorted({ done, left: batch.length - done, used: reply.used ?? null, ideas: reply.ideas ?? [], ids: batch.map((r) => r.id) });
-            if (ai?.cost) api(`/orgs/${ws.sel}/sort?count=0`).then(setAi).catch(() => {});
+            setSorted({ done, left: batch.length - done, ideas: reply.ideas ?? [], ids: batch.map((r) => r.id) });
         } catch (e) {
             setError(e.message);
         } finally {
@@ -453,14 +451,14 @@ export default function ImportStatement({ ws, close }) {
                     )}
                     {!byBill && ai?.ready && (waiting.length > 0 || sorted) && (
                         <div className="import-ai">
+                            {dialog}
                             {waiting.length > 0 && !sorted && (
                                 <>
                                     <button className="ghost" type="button" disabled={sorting || busy} onClick={sortWithAi}>
                                         {sorting ? "Sorting..." : "Sort categories with AI"}
                                     </button>
                                     <small>
-                                        {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
-                                        Sends the descriptions and amounts of {waiting.length} {waiting.length === 1 ? "entry" : "entries"} to Anthropic's Claude, without
+                                        Sends the descriptions and amounts of {waiting.length} {waiting.length === 1 ? "entry" : "entries"} to Google's Gemini, without
                                         long numbers or UPI addresses. A description can still name a person.{data.canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."} Your
                                         rules and changes are kept.
                                     </small>
@@ -470,7 +468,6 @@ export default function ImportStatement({ ws, close }) {
                                 <p role="status">
                                     Sorted {sorted.done} {sorted.done === 1 ? "entry" : "entries"}.
                                     {sorted.left > 0 && ` ${sorted.left} did not say what ${sorted.left === 1 ? "it was" : "they were"} for, so check ${sorted.left === 1 ? "its category" : "their categories"}.`}
-                                    {sorted.used != null && ai.cost && <small> That used {credit(sorted.used, ai.cost)}. Used so far: {usedSoFar(ai.cost)}.</small>}
                                 </p>
                             )}
                             {sorted && (

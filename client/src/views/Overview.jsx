@@ -2,13 +2,14 @@
 import { useEffect, useRef, useState, Fragment } from "react";
 import Form from "../components/Form.jsx";
 import { api } from "../api.js";
+import Chat from "../components/Chat.jsx";
+import { accountLabel, coveredNote } from "../components/DraftCard.jsx";
 import Modal from "../components/Modal.jsx";
 import Recategorise from "../components/Recategorise.jsx";
 import SortEveryMonth from "../components/SortEveryMonth.jsx";
 import ImportStatement from "../components/ImportStatement.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
 import { money, moneyIn, rupees, share, same, day, change } from "../format.js";
-import { parseEntry } from "../quickAdd.js";
 
 /** Square tiles: revenue / expenses / net (depending on what this user may see) and where it went, then the six-month chart. */
 const STEPS = [
@@ -116,10 +117,6 @@ function Tiles({ data, ws }) {
     );
 }
 
-/** Said when a card bill was just added whose purchases are already in the app. */
-const coveredNote = (card) =>
-    `This card bill's purchases are already on ${card}, so it is saved as a transfer and not counted again. You can change that in Insights, Credit cards.`;
-
 /** Form for a new income or expense. `kind` is 'in' or 'out'. */
 function AddEntry({ ws, kind, close }) {
     const { data, others, send, sel } = ws;
@@ -180,243 +177,6 @@ function AddEntry({ ws, kind, close }) {
                     </button>
                 </>
             )}
-        </section>
-    );
-}
-
-/** "HDFC savings (Anil)", with the currency when it is not the home one: "Emirates NBD (Anil, AED)". */
-const accountLabel = (a, home) => `${a.name} (${a.owner}${a.currency && a.currency !== home ? `, ${a.currency}` : ""})`;
-
-/**
- * For an account in another currency: that day's rate, looked up as the account or date changes and editable,
- * with the home-currency amount it comes to. Calls onRate with the rate to send ("" while unknown).
- */
-function RateLine({ from, to, date, amount, rate, onRate }) {
-    const [state, setState] = useState(""); // "", "busy", or an error message
-    useEffect(() => {
-        let live = true;
-        setState("busy");
-        api(`/fx?from=${from}&to=${to}&date=${date}`)
-            .then((r) => live && (onRate(String(r.rate)), setState("")))
-            .catch((x) => live && (onRate(""), setState(x.message)));
-        return () => (live = false);
-    }, [from, to, date]); // eslint-disable-line react-hooks/exhaustive-deps
-    const value = Number(amount) * Number(rate);
-    return (
-        <label className="wide rate-line">
-            Rate, 1 {from} in {to}
-            <input type="number" step="any" min="0" value={rate} onChange={(e) => onRate(e.target.value)} placeholder={state === "busy" ? "Looking up..." : "Enter the rate"} required />
-            <small className="dim">
-                {state && state !== "busy" ? state : value > 0 ? `Comes to ${money(value)}` : ""}
-            </small>
-        </label>
-    );
-}
-
-/** The editable confirm card inside the assistant's reply. Nothing is saved until Save is pressed. */
-function DraftCard({ draft, data, usable, onSave, onCancel }) {
-    const [v, setV] = useState(draft);
-    const account = usable.find((a) => a.id === v.accountId);
-    const foreign = account?.currency && account.currency !== data.currency ? account.currency : null;
-    const [error, setError] = useState("");
-    const [busy, setBusy] = useState(false);
-    const set = (key) => (e) => setV({ ...v, [key]: e.target.value });
-    const names = data.categories[v.direction];
-    const flip = () => {
-        const direction = v.direction === "in" ? "out" : "in";
-        const list = data.categories[direction];
-        setV({ ...v, direction, category: list.includes(v.category) ? v.category : list.includes("Other") ? "Other" : list[0] });
-    };
-    const save = async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError("");
-        try {
-            await onSave(v);
-        } catch (x) {
-            setError(x.message);
-            setBusy(false);
-        }
-    };
-    return (
-        <form className="draft" onSubmit={save}>
-            <label>
-                Amount
-                <input type="number" step="0.01" min="0.01" value={v.amount} onChange={set("amount")} required />
-            </label>
-            <label>
-                Category
-                <select value={v.category} onChange={set("category")}>
-                    {names.map((c) => (
-                        <option key={c}>{c}</option>
-                    ))}
-                </select>
-            </label>
-            <label>
-                Account
-                <select value={v.accountId} onChange={set("accountId")}>
-                    {usable.map((a) => (
-                        <option key={a.id} value={a.id}>
-                            {accountLabel(a, data.currency)}
-                        </option>
-                    ))}
-                </select>
-            </label>
-            <label>
-                Date
-                <input type="date" value={v.date} onChange={set("date")} required />
-            </label>
-            {foreign && (
-                <RateLine from={foreign} to={data.currency} date={v.date} amount={v.amount} rate={v.rate ?? ""} onRate={(rate) => setV((o) => ({ ...o, rate }))} />
-            )}
-            <label className="wide">
-                Description
-                <input value={v.note} onChange={set("note")} maxLength={200} placeholder="Optional, e.g. vegetables from the market" />
-            </label>
-            <div className="wide draft-actions">
-                <button disabled={busy}>Save {v.direction === "in" ? "income" : "expense"}</button>
-                <button type="button" className="ghost" onClick={onCancel}>
-                    Not now
-                </button>
-                {data.canIncome && (
-                    <button type="button" className="ghost switch" onClick={flip}>
-                        Make it {v.direction === "in" ? "an expense" : "income"}
-                    </button>
-                )}
-            </div>
-            {error && <p className="error wide">{error}</p>}
-        </form>
-    );
-}
-
-/**
- * Quick add as a chat: type "Spent 300 on groceries", the assistant replies with a filled-in card
- * to check and save. Rule based (see quickAdd.js), no AI; the server checks it like any other entry.
- */
-function QuickAdd({ ws }) {
-    const { data, send } = ws;
-    const usable = data.accounts.filter((a) => a.usable);
-    const [text, setText] = useState("");
-    const [msgs, setMsgs] = useState(() => [
-        {
-            id: 0,
-            from: "bot",
-            text: data.canIncome
-                ? 'Tell me what you spent or received, like "Spent 300 on groceries" or "Salary 50000 credited".'
-                : 'Tell me what you spent, like "Spent 300 on groceries" or "2k petrol yesterday".',
-        },
-    ]);
-    const list = useRef(null);
-    useEffect(() => {
-        list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
-    }, [msgs]);
-    if (!usable.length) return null;
-
-    // A new message closes any card that is still open, so only the latest one can be saved.
-    const add = (...more) =>
-        setMsgs((old) => [...old.map((m) => (m.draft && !m.result ? { ...m, result: "Not saved." } : m)), ...more]);
-    // Closes a card and puts the assistant's answer right after it, even if more was typed meanwhile.
-    const finish = (id, result, reply) =>
-        setMsgs((old) =>
-            old.flatMap((m) => (m.id === id ? [{ ...m, result }, ...(reply ? [reply] : [])] : [m])),
-        );
-
-    const ask = (e) => {
-        e.preventDefault();
-        const said = text.trim();
-        if (!said) return;
-        setText("");
-        const r = parseEntry(said, {
-            categories: data.categories,
-            accounts: usable,
-            canIncome: data.canIncome,
-            lastAccountId: localStorage.lastAccount,
-        });
-        const id = Date.now();
-        add(
-            { id: id - 1, from: "me", text: said },
-            r.error
-                ? { id, from: "bot", text: r.error }
-                : {
-                      id,
-                      from: "bot",
-                      text: r.categoryGuessed
-                          ? "Here's what I got. I couldn't tell the category, so please pick one:"
-                          : "Here's what I got. Check it and save:",
-                      draft: r,
-                  },
-        );
-    };
-    const save = (id) => async (v) => {
-        const reply = await send("/txns", {
-            accountId: v.accountId,
-            date: v.date,
-            amount: v.amount,
-            category: v.category,
-            note: v.note,
-            direction: v.direction,
-            kind: "normal",
-            rate: v.rate,
-        });
-        localStorage.lastAccount = v.accountId;
-        const cur = usable.find((a) => a.id === v.accountId)?.currency;
-        const shown = cur && cur !== data.currency ? moneyIn(Number(v.amount), cur) : rupees(Number(v.amount));
-        const what = `${shown} ${v.direction === "in" ? "income" : "expense"} for ${v.category}`;
-        finish(id, `Saved: ${what}${v.note ? `, "${v.note}"` : ""}.`, {
-            id: Date.now(),
-            from: "bot",
-            text: reply.covered ? coveredNote(reply.covered) : "Saved. Anything else?",
-        });
-    };
-    const examples = data.canIncome
-        ? ["Spent 300 on groceries", "2k petrol yesterday", "Salary 50000 credited"]
-        : ["Spent 300 on groceries", "2k petrol yesterday", "450 dinner with friends"];
-
-    return (
-        <section className="card chat">
-            <h2>Quick add</h2>
-            <div className="chat-log" ref={list} aria-live="polite">
-                {msgs.map((m) => (
-                    <div key={m.id} className={"bubble " + m.from}>
-                        {m.text && <p>{m.text}</p>}
-                        {m.draft &&
-                            (m.result ? (
-                                <p className="result">{m.result}</p>
-                            ) : (
-                                <DraftCard
-                                    draft={m.draft}
-                                    data={data}
-                                    usable={usable}
-                                    onSave={save(m.id)}
-                                    onCancel={() => finish(m.id, "Not saved.", { id: Date.now(), from: "bot", text: "No problem." })}
-                                />
-                            ))}
-                    </div>
-                ))}
-            </div>
-            {msgs.length === 1 && (
-                <div className="chips">
-                    {examples.map((x) => (
-                        <button key={x} className="ghost" onClick={() => setText(x)}>
-                            {x}
-                        </button>
-                    ))}
-                </div>
-            )}
-            <form className="chat-input" onSubmit={ask}>
-                <input
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    maxLength={200}
-                    aria-label="Message"
-                    placeholder="Type an expense or income..."
-                />
-                <button aria-label="Send" disabled={!text.trim()}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M5 12h14M13 6l6 6-6 6" />
-                    </svg>
-                </button>
-            </form>
         </section>
     );
 }
@@ -653,6 +413,8 @@ function Entries({ ws }) {
     // Sort with AI works on what the filters show: the chosen category, or "Other" when none is chosen
     const from = cat || "Other";
     const toSort = list.filter((t) => t.canDelete && !t.split && (t.category || "Other") === from);
+    // sorting every month covers the entries this person may change
+    const canSortAll = data.ai && data.canAdd && data.accounts.some((a) => a.usable);
     const startSort = () => {
         const entries = toSort.filter((t) => t.note?.trim());
         setSorting({ from, entries, skipped: toSort.length - entries.length });
@@ -693,10 +455,10 @@ function Entries({ ws }) {
                     )}
                 </div>
             )}
-            {(toSort.length > 0 || data.canAddCategory) && (
+            {(toSort.length > 0 || canSortAll) && (
                 <div className="recat-start">
                     {toSort.length > 0 && <button type="button" className="ghost" onClick={startSort}>Sort "{from}" with AI</button>}
-                    {data.canAddCategory && <button type="button" className="ghost" onClick={() => setEveryMonth(true)}>Sort every month</button>}
+                    {canSortAll && <button type="button" className="ghost" onClick={() => setEveryMonth(true)}>Sort every month</button>}
                     {toSort.length > 0 && <small className="dim">{toSort.length} {toSort.length === 1 ? "entry" : "entries"} under {from} this month. You check the new categories first.</small>}
                 </div>
             )}
@@ -857,7 +619,7 @@ export default function Overview({ ws }) {
                 </p>
             )}
             <GuideHint ws={ws} />
-            {data.canAdd && <QuickAdd ws={ws} />}
+            <Chat ws={ws} />
             {data.canAdd && (
                 <div className="add-row">
                     {data.canIncome && (

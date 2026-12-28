@@ -8,10 +8,10 @@ import { below, rootOf } from "../utils/tree.js";
 import { lastMonths, period } from "../utils/dates.js";
 import { scrub } from "../utils/scrub.js";
 import { hasRole, need, SUPER, WRITE } from "./accessService.js";
-import { aiReady, findNewCategories, sortAllEstimate, sortEntries, sortEstimate, sortSurely } from "./aiService.js";
+import { aiReady, findNewCategories, sortEntries, sortSurely } from "./aiService.js";
 import { categoriesFor } from "./categoryService.js";
-import { creditUse, spendOne, thisMonth } from "./creditService.js";
-import { isAppAdmin } from "./inviteService.js";
+import { needConsent } from "./consentService.js";
+import { spendOne, thisMonth } from "./creditService.js";
 import { linkedCategories } from "./reportService.js";
 
 const MAX_ROWS = 500;
@@ -82,23 +82,21 @@ function checkIdeas(ideas, { names, entries, rows, rowIds, earlier, month }) {
         .slice(0, 3);
 }
 
-/** Whether sorting is available and, for app admins, what sorting `count` entries will cost and has cost so far. */
-export async function sortInfo(uid, orgId, count) {
-    const { orgs } = await need(uid, orgId, WRITE);
-    if (!aiReady()) return { ready: false, cost: null };
-    if (!(await isAppAdmin(uid))) return { ready: true, cost: null };
-    const n = Math.min(MAX_ROWS, Math.max(0, Math.floor(Number(count)) || 0));
-    return { ready: true, cost: { ...(await creditUse(rootOf(orgs, orgId).currency ?? "INR")), estimate: sortEstimate(n) } };
+/** Whether sorting is available here. */
+export async function sortInfo(uid, orgId) {
+    await need(uid, orgId, WRITE);
+    return { ready: aiReady() };
 }
 
 /**
  * rows: [{direction, amount, text, original, date?}]; `month` when they are that month's saved entries. Returns
- * {categories: [name or null, one per row], ideas, used?}. `ideas` are new categories worth adding, only for the Super
+ * {categories: [name or null, one per row], ideas}. `ideas` are new categories worth adding, only for the Super
  * Owner, who can add them: [{name, direction, rows, count, amount, months}].
  */
 export async function sortRows(uid, orgId, rows, month) {
     const { orgs, roles } = await need(uid, orgId, WRITE);
     if (!aiReady()) fail(503, "AI is not set up on this server");
+    await needConsent(uid);
     if (!Array.isArray(rows) || !rows.length) fail(400, "There is nothing to sort");
     if (rows.length > MAX_ROWS) fail(400, `Sort up to ${MAX_ROWS} entries at a time`);
     const { out, in: income } = await categoriesFor(rootOf(orgs, orgId).id);
@@ -123,17 +121,11 @@ export async function sortRows(uid, orgId, rows, month) {
     const root = rootOf(orgs, orgId);
     const earlier = hasRole(roles, root.id, SUPER) ? await earlierOthers(uid, below(orgs, root.id), upTo, month) : null;
 
-    const useMonth = await spendOne();
-    let used = 0, billed = false;
+    await spendOne();
     let found, ideas;
     try {
         const past = earlier?.map(({ months, ...e }) => ({ ...e, amount: Math.round(e.amount) }));
-        ({ found, ideas } = await sortEntries(entries, { out, in: income }, past, async (cost) => {
-            used += cost;
-            const first = !billed;
-            billed = true;
-            await db.aiUse.update({ where: { month: useMonth }, data: { sortCost: { increment: cost.toFixed(6) }, ...(first ? { sorts: { increment: 1 } } : {}) } });
-        }));
+        ({ found, ideas } = await sortEntries(entries, { out, in: income }, past));
     } catch (e) {
         // logged, never passed on: the API's own errors carry a status that the client would misread (401 signs out)
         console.error("AI sorting failed:", e.status ?? "", e.message);
@@ -142,7 +134,6 @@ export async function sortRows(uid, orgId, rows, month) {
     return {
         categories: rowIds.map((id) => found.get(id) ?? null),
         ideas: earlier ? checkIdeas(ideas, { names: { out, in: income }, entries, rows, rowIds, earlier, month: upTo }) : [],
-        ...((await isAppAdmin(uid)) ? { used } : {}),
     };
 }
 
@@ -153,15 +144,23 @@ const MAX_ALL = 1200; // different descriptions in one run; the rest are left fo
 const MAX_NEW = 300; // unsorted descriptions looked at for new categories
 const cleanName = (s) => String(s ?? "").replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s+/g, " ").trim();
 
-/** Every expense in the family still under "Other", on accounts whose entries this person can read, grouped by description. */
-async function allOthers(uid, root, orgs) {
+/**
+ * Every expense in the family still under "Other" that this person may change, grouped by description: on accounts whose
+ * entries they can read, and of those only their own, joint ones, or any as Super Owner (the rule in usableAccount).
+ */
+async function allOthers(uid, root, orgs, roles) {
+    const accounts = await db.account.findMany({
+        where: { orgId: { in: below(orgs, root.id) }, OR: [{ sharing: "shared" }, { ownerId: uid }] },
+        select: { id: true, orgId: true, ownerId: true },
+    });
+    const mine = accounts.filter((a) => hasRole(roles, a.orgId, WRITE) && (!a.ownerId || a.ownerId === uid || hasRole(roles, a.orgId, SUPER)));
     const rows = await db.txn.findMany({
         where: {
             direction: "out",
             kind: "normal",
             OR: [{ category: "Other" }, { category: null }],
             orderItems: { none: {} },
-            account: { orgId: { in: below(orgs, root.id) }, AND: [{ OR: [{ sharing: "shared" }, { ownerId: uid }] }] },
+            accountId: { in: mine.map((a) => a.id) },
         },
         orderBy: { date: "desc" },
         select: { id: true, amount: true, note: true },
@@ -177,43 +176,33 @@ async function allOthers(uid, root, orgs) {
     return { total: rows.length, groups: [...groups.values()].sort((a, b) => b.ids.length - a.ids.length).slice(0, MAX_ALL) };
 }
 
-/** Before the run: how many expenses it covers and, for app admins, what it costs. Super Owner of the family only. */
+/** Before the run: how many expenses it covers. */
 export async function sortAllInfo(uid, orgId) {
-    const { orgs } = await need(uid, orgId);
-    const root = rootOf(orgs, orgId);
-    await need(uid, root.id, SUPER);
-    const { total, groups } = await allOthers(uid, root, orgs);
-    const cost = aiReady() && (await isAppAdmin(uid)) ? { ...(await creditUse(root.currency ?? "INR")), estimate: sortAllEstimate(groups.length) } : null;
-    return { ready: aiReady(), total, readable: groups.reduce((n, g) => n + g.ids.length, 0), cost };
+    const { orgs, roles } = await need(uid, orgId, WRITE);
+    const { total, groups } = await allOthers(uid, rootOf(orgs, orgId), orgs, roles);
+    return { ready: aiReady(), total, readable: groups.reduce((n, g) => n + g.ids.length, 0) };
 }
 
 /**
  * Works out a category for every expense under "Other", in all months. Changes nothing itself: the app applies the
  * answer, so it can keep what it needs to undo it. Only answers more than SURE per cent sure are returned. Returns
- * {moves: [{id, category}], create: [name], total, used?}. Balance sheet categories are never used, because moving an
+ * {moves: [{id, category}], create: [name], total}. New categories are only for the Super Owner, who can add them. Balance sheet categories are never used, because moving an
  * expense there takes it out of the totals.
  */
 export async function sortAll(uid, orgId) {
     if (!aiReady()) fail(503, "AI is not set up on this server");
-    const { orgs } = await need(uid, orgId);
+    const { orgs, roles } = await need(uid, orgId, WRITE);
+    await needConsent(uid);
     const root = rootOf(orgs, orgId);
-    await need(uid, root.id, SUPER);
-    const { total, groups } = await allOthers(uid, root, orgs);
+    const { total, groups } = await allOthers(uid, root, orgs, roles);
     if (!groups.length) fail(400, "No expenses under Other have a description to go by");
     const [{ out }, linked] = await Promise.all([categoriesFor(root.id), linkedCategories(root.id)]);
     const names = out.filter((n) => n !== "Other" && !linked.includes(n));
 
-    const month = await spendOne();
-    let used = 0, billed = false;
-    const onCost = async (cost) => {
-        used += cost;
-        const first = !billed;
-        billed = true;
-        await db.aiUse.update({ where: { month }, data: { sortCost: { increment: cost.toFixed(6) }, ...(first ? { sorts: { increment: 1 } } : {}) } });
-    };
+    await spendOne();
     const chosen = new Map(); // group position -> category
     try {
-        const found = await sortSurely(groups.map((g, id) => ({ id, direction: "out", amount: g.amount, text: g.text })), names, onCost);
+        const found = await sortSurely(groups.map((g, id) => ({ id, direction: "out", amount: g.amount, text: g.text })), names);
         for (const [id, a] of found) if (a.confidence > SURE) chosen.set(id, a.category);
     } catch (e) {
         console.error("AI sorting failed:", e.status ?? "", e.message);
@@ -222,9 +211,9 @@ export async function sortAll(uid, orgId) {
     // what is left may deserve a category of its own
     const create = [];
     const rest = groups.map((g, id) => ({ id, text: g.text, amount: g.amount, times: g.ids.length })).filter((g) => !chosen.has(g.id)).slice(0, MAX_NEW);
-    if (rest.length) {
+    if (rest.length && hasRole(roles, root.id, SUPER)) {
         const open = new Set(rest.map((g) => g.id));
-        const ideas = await findNewCategories(rest, out, onCost).catch((e) => (console.error("no new categories:", e.status ?? "", e.message), []));
+        const ideas = await findNewCategories(rest, out).catch((e) => (console.error("no new categories:", e.status ?? "", e.message), []));
         for (const idea of ideas.sort((a, b) => b.confidence - a.confidence)) {
             const name = cleanName(idea.name);
             const ids = [...new Set(idea.ids)].filter((id) => open.has(id));
@@ -239,6 +228,5 @@ export async function sortAll(uid, orgId) {
         moves: [...chosen].flatMap(([id, category]) => groups[id].ids.map((entry) => ({ id: entry, category }))),
         create,
         total,
-        ...((await isAppAdmin(uid)) ? { used } : {}),
     };
 }

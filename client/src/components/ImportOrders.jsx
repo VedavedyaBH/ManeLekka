@@ -3,7 +3,8 @@
 // for that for orders without a payment. "Sort with AI" is optional and sends item names.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
-import { credit, day, money, usedSoFar } from "../format.js";
+import { day, money } from "../format.js";
+import { useAiConsent } from "./AiConsent.jsx";
 import NewCategories from "./NewCategories.jsx";
 import OrderItems from "./OrderItems.jsx";
 
@@ -29,7 +30,8 @@ export default function ImportOrders({ ws, file, close }) {
     const [rest, setRest] = useState("list");
     const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
     const [ai, setAi] = useState(null);
-    const [sorted, setSorted] = useState(null); // {done, left, used, ideas, names}
+    const [consent, dialog] = useAiConsent();
+    const [sorted, setSorted] = useState(null); // {done, left, ideas, names}
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const [result, setResult] = useState(null);
@@ -56,7 +58,7 @@ export default function ImportOrders({ ws, file, close }) {
     }, [all, sel]);
     const count = Math.min(products.length, MAX_SORT);
     useEffect(() => {
-        if (state && count) api(`/orgs/${sel}/sort?count=${count}`).then(setAi).catch(() => {});
+        if (state && count) api(`/orgs/${sel}/sort`).then(setAi).catch(() => {});
     }, [state, count, sel]);
 
     async function sort() {
@@ -64,11 +66,12 @@ export default function ImportOrders({ ws, file, close }) {
         setBusy("sort");
         setError("");
         try {
+            if (!(await consent())) return setBusy("");
             const r = await api(`/orgs/${sel}/sort`, { rows: batch.map((i) => ({ direction: "out", amount: i.amount, text: i.name })) });
             const found = {};
             batch.forEach((i, k) => names.includes(r.categories[k]) && !(i.name in chosen) && (found[i.name] = r.categories[k]));
             setChosen((c) => ({ ...found, ...c }));
-            setSorted({ done: r.categories.filter(Boolean).length, left: r.categories.filter((c) => !c).length, used: r.used ?? null, ideas: r.ideas ?? [], names: batch.map((i) => i.name) });
+            setSorted({ done: r.categories.filter(Boolean).length, left: r.categories.filter((c) => !c).length, ideas: r.ideas ?? [], names: batch.map((i) => i.name) });
         } catch (e) {
             setError(e.message);
         }
@@ -151,17 +154,17 @@ export default function ImportOrders({ ws, file, close }) {
                     )}
                     {ai?.ready && !sorted && (
                         <div className="ai-sort">
+                            {dialog}
                             <button type="button" className="ghost" disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort items with AI"}</button>
                             <p className="dim"><small>
-                                {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
-                                Sends {count} item names, their prices and your category names to Anthropic's Claude.{products.length > MAX_SORT && ` There are ${products.length} items, so this takes the first ${MAX_SORT}.`}
+                                Sends {count} item names, their prices and your category names to Google's Gemini.{products.length > MAX_SORT && ` There are ${products.length} items, so this takes the first ${MAX_SORT}.`}
                                 {data.canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
                             </small></p>
                         </div>
                     )}
                     {sorted && (
                         <>
-                            <p role="status">Sorted {sorted.done} items.{sorted.left > 0 && ` ${sorted.left} were not clear, so check those.`}{sorted.used != null && ai?.cost && <small className="dim"> That used {credit(sorted.used, ai.cost)}.</small>}</p>
+                            <p role="status">Sorted {sorted.done} items.{sorted.left > 0 && ` ${sorted.left} were not clear, so check those.`}</p>
                             <NewCategories ws={ws} ideas={sorted.ideas} use={(idea, name) => setChosen((c) => ({ ...c, ...Object.fromEntries(idea.rows.map((k) => [sorted.names[k], name])) }))} />
                         </>
                     )}

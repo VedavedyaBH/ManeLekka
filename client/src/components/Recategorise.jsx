@@ -2,7 +2,8 @@
 // checks the list, and only the ticked changes are saved (PATCH /txns). Suggestions come from POST /orgs/:id/sort.
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { credit, day, money, usedSoFar } from "../format.js";
+import { day, money } from "../format.js";
+import { useAiConsent } from "./AiConsent.jsx";
 import Modal from "./Modal.jsx";
 import NewCategories from "./NewCategories.jsx";
 
@@ -12,22 +13,21 @@ const MAX = 500; // the server's limit
 export default function Recategorise({ ws, entries, from, skipped, close }) {
     const { data, sel, send } = ws;
     const list = entries.slice(0, MAX);
-    const [ai, setAi] = useState(null); // {ready, cost}: cost only for app admins
+    const [ai, setAi] = useState(null); // {ready}
+    const [consent, dialog] = useAiConsent();
     const [rows, setRows] = useState(null); // [{t, category, pick, known}] once suggested
     const [ideas, setIdeas] = useState([]); // new categories worth adding (Super Owner)
-    const [used, setUsed] = useState(null);
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
-    const different = new Set(list.map((t) => `${t.direction}|${t.note}`.toLowerCase())).size;
-    const loadCost = () => api(`/orgs/${sel}/sort?count=${different}`).then(setAi);
     useEffect(() => {
-        loadCost().catch((e) => setError(e.message));
+        api(`/orgs/${sel}/sort`).then(setAi).catch((e) => setError(e.message));
     }, []);
 
     async function suggest() {
         setBusy("sort");
         setError("");
         try {
+            if (!(await consent())) return setBusy("");
             const reply = await api(`/orgs/${sel}/sort`, { month: ws.month, rows: list.map((t) => ({ direction: t.direction, amount: t.amount, text: t.note })) });
             const all = list.map((t, i) => {
                 const c = reply.categories[i];
@@ -36,8 +36,6 @@ export default function Recategorise({ ws, entries, from, skipped, close }) {
             });
             setRows([...all.filter((r) => r.known), ...all.filter((r) => !r.known)]);
             setIdeas(reply.ideas ?? []);
-            setUsed(reply.used ?? null);
-            if (ai?.cost) loadCost().catch(() => {});
         } catch (e) {
             setError(e.message);
         }
@@ -89,12 +87,9 @@ export default function Recategorise({ ws, entries, from, skipped, close }) {
                     {entries.length > MAX && <p className="dim">There are {entries.length}, so this takes the first {MAX}.</p>}
                     {list.length > 0 && skipped > 0 && <p className="dim">{skipped} more {skipped === 1 ? "has" : "have"} no description, so {skipped === 1 ? "it is" : "they are"} left out.</p>}
                     {ai && !ai.ready && <p>AI is not switched on for this app yet.</p>}
-                    {ai?.cost && list.length > 0 && (
-                        <p><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}.</p>
-                    )}
                     {list.length > 0 && (
                         <p className="dim"><small>
-                            Sends the descriptions, amounts and your category names to Anthropic's Claude, without long numbers or UPI addresses. A
+                            Sends the descriptions, amounts and your category names to Google's Gemini, without long numbers or UPI addresses. A
                             description can still name a person.{data.canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
                         </small></p>
                     )}
@@ -104,7 +99,6 @@ export default function Recategorise({ ws, entries, from, skipped, close }) {
                     <p role="status">
                         {found ? `${found} of ${rows.length} can move out of "${from}". Check them, then save.` : `None of the descriptions say clearly what these were for.`}
                         {found < rows.length && " For the rest, choose a category yourself or leave them."}
-                        {used != null && ai?.cost && <small className="dim"> That used {credit(used, ai.cost)}.</small>}
                     </p>
                     <NewCategories
                         ws={ws}
@@ -143,6 +137,7 @@ export default function Recategorise({ ws, entries, from, skipped, close }) {
                 </>
             )}
             {error && <p className="error">{error}</p>}
+            {dialog}
         </Modal>
     );
 }

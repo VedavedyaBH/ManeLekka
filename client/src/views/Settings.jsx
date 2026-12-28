@@ -1,4 +1,5 @@
 // Settings screen: decides which cards the user sees. The server checks the same rules again.
+import { AiSection } from "../components/AiConsent.jsx";
 import {
     ProfileSection,
     PasswordSection,
@@ -22,6 +23,7 @@ export default function Settings({ ws }) {
             <ProfileSection ws={ws} />
             <PasswordSection />
             <StatementsSection />
+            <AiSection />
             {data.canManage && <RenameSection ws={ws} />}
             <CategoriesSection ws={ws} />
             <AccountsSection ws={ws} />

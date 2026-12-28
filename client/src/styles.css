@@ -92,7 +92,7 @@ nav .locked{display:flex;align-items:center;gap:.35rem;padding:.35rem .7rem;colo
 .rowmenu .menu{right:0;top:100%;min-width:210px}.rowmenu .menu button{white-space:normal;text-align:left}.card:has(.rowmenu .menu){position:relative;z-index:5}.danger-text{color:var(--rose)!important}
 .x{min-height:26px;width:26px;padding:0;background:transparent;border-color:var(--line);color:var(--dim)}.x:hover{color:var(--rose);border-color:var(--rose);background:transparent}
 .chip{display:inline-flex;gap:.4rem;align-items:center;margin:0 .4rem .4rem 0}.danger{border-color:var(--danger-line)}
-/* Quick add chat (Overview.jsx QuickAdd) */
+/* The chat on Home (components/Chat.jsx) */
 .chat-log{display:flex;flex-direction:column;gap:.55rem;max-height:420px;overflow-y:auto;padding:.2rem .1rem .4rem;scrollbar-width:thin}
 .bubble{max-width:min(88%,560px);padding:.55rem .75rem;border-radius:14px;animation:pop .2s ease both}
 .bubble p{margin:0;color:var(--text);line-height:1.5}
@@ -112,6 +112,15 @@ nav .locked{display:flex;align-items:center;gap:.35rem;padding:.35rem .7rem;colo
 .chat-input input:focus{outline:none}.chat-input:focus-within{border-color:var(--accent)}
 .chat-input button{width:38px;min-height:38px;padding:0;border-radius:50%;display:grid;place-items:center}
 .chat-input button:disabled{opacity:.4;cursor:default;transform:none}
+.card p a,.modal p a{color:var(--accent)}
+.chat-line{margin:.1rem 0 .7rem}.chat-privacy{margin:.5rem 0 0}
+.answer-rows,.answer-entries ul{list-style:none;margin:.6rem 0 0;padding:0;display:grid;gap:.45rem}
+.answer-rows li{display:grid;grid-template-columns:1fr auto;gap:.15rem .8rem;font-size:.9rem}
+.answer-rows i{grid-column:1/-1;height:6px;min-width:2px;border-radius:0 3px 3px 0;background:var(--dim)}
+.answer-rows b,.answer-entries b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.answer-entries{margin-top:.6rem;font-size:.9rem}.answer-entries summary{cursor:pointer;color:var(--accent)}
+.answer-entries li{display:flex;justify-content:space-between;gap:.8rem}.answer-entries li span{min-width:0;overflow-wrap:anywhere}
+.answer-entries small{display:block}.bubble .answer-source{margin-top:.55rem;color:var(--dim)}
 td.left,th.left{text-align:left}
 .note-line{display:block;max-width:260px;white-space:normal;color:var(--dim);font-size:.78rem}
 /* Add income / Add expense: two equal buttons across the full width */

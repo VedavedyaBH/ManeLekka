@@ -52,18 +52,10 @@ Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name what_changed` a
 2. Add a controller function: `export const thing = handle(req => service.thing(req.uid, req.params.id, req.body));`
 3. Register it in `routes/index.js`.
 
-## AI summaries without a key
-On Vercel the server can sign in to the Claude API with the deployment's own identity (Workload Identity Federation), so there is no API key to store, renew or leak. Access tokens last minutes and renew themselves.
+## AI (Google Gemini)
+Set `GEMINI_API_KEY`. Without it the AI features are off and the chat adds simple entries by rules. On the free plan Google may use what is sent to improve its products, and reviewers may read it ([terms](https://ai.google.dev/gemini-api/terms)), so:
 
-In the Claude Console, open **Workload identity > Connect workload > Custom OIDC** (admin role needed):
+- The chat sends only what the person typed (without long numbers and addresses) and the category names. The server works out the answers itself.
+- Summaries and sorting send figures and descriptions, so each person agrees first (`consentService.js`, checked by the server).
 
-| Field | Value |
-|---|---|
-| Issuer URL | `https://oidc.vercel.com/TEAM_SLUG` (key source: discovery) |
-| Subject | `owner:TEAM_SLUG:project:PROJECT_NAME:environment:production` |
-| Audience | `https://api.anthropic.com` |
-| Scope | `workspace:developer` |
-
-**Then raise the maximum token lifetime on the issuer to 2 hours (7200 seconds).** The default is 1 hour, and Vercel's function tokens last 2, so every sign-in would be refused.
-
-Then set `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID` on Vercel (Production); `ANTHROPIC_SERVICE_ACCOUNT_ID` is optional, and `ANTHROPIC_WORKSPACE_ID` is needed only if the rule covers several workspaces. They are IDs, not secrets. They are used instead of `ANTHROPIC_API_KEY` when both are set. Renaming the Vercel team or project changes the subject, so update the rule then. Locally, use a key. If sign-in fails, the reason is in the Console under Workload identity, history.
+Models are listed in `aiService.js`, in the order they are tried when one is busy or out of free requests.

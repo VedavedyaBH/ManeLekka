@@ -36,6 +36,8 @@ model User {
   name        String?
   // Tokens issued before this moment are rejected (set on every password change or reset).
   passwordChangedAt DateTime?
+  // Agreed that summaries and sorting send figures and descriptions to Gemini's free plan; null = not (or taken back)
+  aiConsentAt DateTime?
   memberships Membership[]
   accounts    Account[]
   grants      Grant[]
@@ -320,6 +322,7 @@ model Insight {
 model AiUse {
   month  String  @id // "2026-12"
   runs   Int     @default(0)
+  // until 2026-12-28, when the AI was billed per use: how many summaries, and what they cost
   billed Int     @default(0)
   cost   Decimal @default(0) @db.Decimal(12, 6)
   // statement imports sorted into categories, and what those cost (billed and cost above are the summaries)

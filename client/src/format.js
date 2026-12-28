@@ -51,14 +51,3 @@ export function change(history, field = "costs") {
     const pct = Math.round(((now - prev) * 100) / prev);
     return `${pct > 0 ? "▲" : pct < 0 ? "▼" : ""} ${Math.abs(pct)}% vs last month`;
 }
-
-/** US dollars as Claude bills them, with the family's currency next to it: "$0.06 (about ₹5)". `c` has currency and rate. */
-export const credit = (usd, c) => {
-    const dollars = "$" + usd.toFixed(usd > 0 && usd < 0.1 ? 3 : 2);
-    return c.rate && c.currency !== "USD" ? `${dollars} (about ${moneyIn(Math.round(usd * c.rate * 100) / 100, c.currency)})` : dollars;
-};
-const uses = (u) =>
-    [u.count && `${u.count} ${u.count === 1 ? "summary" : "summaries"}`, u.sorts && `${u.sorts} sorted ${u.sorts === 1 ? "import" : "imports"}`].filter(Boolean).join(" and ") || "nothing";
-/** What the AI has used so far, in words. */
-export const usedSoFar = (c) =>
-    !c.total.count && !c.total.sorts ? "nothing yet" : `${credit(c.month.cost, c)} this month for ${uses(c.month)}, ${credit(c.total.cost, c)} in all`;

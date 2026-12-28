@@ -8,7 +8,8 @@ export default function Modal({ title, onClose, children, footer }) {
     useEffect(() => {
         const before = document.activeElement;
         box.current?.focus();
-        const key = (e) => e.key === "Escape" && onClose();
+        // of two dialogs on top of each other, only the upper one closes
+        const key = (e) => e.key === "Escape" && [...document.querySelectorAll(".modal")].at(-1) === box.current && onClose();
         document.addEventListener("keydown", key);
         const overflow = document.body.style.overflow;
         document.body.style.overflow = "hidden"; // the page behind stays still

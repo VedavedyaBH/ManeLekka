@@ -82,6 +82,7 @@ const SMART = {
     title: "Your money, explained",
     text: "Stop guessing where the month went. ManeLekka spots what changed, sorts the mess and shows you where you could save.",
     points: [
+        ["Just ask", "\"Where am I spending a lot this month?\" Get the answer in seconds, straight from your own entries."],
         ["A monthly summary you'll actually read", "What went up, what went down and simple ideas to spend less, in plain words."],
         ["Card spending, counted once", "Add your bank and card statements. ManeLekka matches each bill to its purchases, so you see what you really spent."],
         ["Goodbye, \"Other\"", "Let AI put unsorted expenses in the right place, and suggest a new category when you need one."],

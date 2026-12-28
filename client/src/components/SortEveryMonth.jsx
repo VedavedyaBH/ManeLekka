@@ -1,8 +1,8 @@
-// Sorts the expenses under Other in every month at once (Super Owner). The AI's answers of more than 70% confidence are
+// Sorts the expenses under Other in every month at once, those this person may change. The AI's answers of more than 70% confidence are
 // applied straight away, new categories included. What was changed is kept on this device first, so it can be undone.
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { credit, usedSoFar } from "../format.js";
+import { useAiConsent } from "./AiConsent.jsx";
 import Modal from "./Modal.jsx";
 
 const key = (ws) => `sortedAll:${ws.orgs.find((o) => !o.parentId)?.id ?? ws.sel}`;
@@ -18,9 +18,10 @@ const entries = (n) => `${n} ${n === 1 ? "expense" : "expenses"}`;
 
 export default function SortEveryMonth({ ws, close }) {
     const { sel } = ws;
-    const [info, setInfo] = useState(null); // {ready, total, readable, cost}
+    const [info, setInfo] = useState(null); // {ready, total, readable}
+    const [consent, dialog] = useAiConsent();
     const [run, setRun] = useState(() => lastRun(ws));
-    const [done, setDone] = useState(null); // {moves, create, total, used, changed}
+    const [done, setDone] = useState(null); // {moves, create, total, changed}
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const load = () => api(`/orgs/${sel}/sort/all`).then(setInfo);
@@ -46,7 +47,8 @@ export default function SortEveryMonth({ ws, close }) {
         ws.refresh();
         load().catch(() => {});
     };
-    const start = () =>
+    const start = async () =>
+        (await consent().catch((e) => setError(e.message))) &&
         work("Sorting, up to a few minutes...", async () => {
             const r = await api(`/orgs/${sel}/sort/all`, {});
             if (r.moves.length) {
@@ -85,7 +87,6 @@ export default function SortEveryMonth({ ws, close }) {
                 <>
                     <p role="status">
                         Moved {done.changed} of {entries(done.total)} out of Other. {done.total - done.changed > 0 && "The rest were not clear enough, so they stay there."}
-                        {done.used != null && info?.cost && <small className="dim"> That used {credit(done.used, info.cost)}.</small>}
                     </p>
                     <ul className="sorted-counts">
                         {counts.map(([name, n]) => (
@@ -99,18 +100,17 @@ export default function SortEveryMonth({ ws, close }) {
                 <>
                     <p>
                         {info.total
-                            ? `${entries(info.total)} in all your months ${info.total === 1 ? "is" : "are"} under Other. ${info.readable} ${info.readable === 1 ? "has" : "have"} a description to go by.`
-                            : "No expenses are under Other in any month."}
+                            ? `${entries(info.total)} you can change, over all months, ${info.total === 1 ? "is" : "are"} under Other. ${info.readable} ${info.readable === 1 ? "has" : "have"} a description to go by.`
+                            : "No expenses you can change are under Other in any month."}
                     </p>
                     {info.readable > 0 && (
                         <>
                             <p>
-                                The AI's choice is saved straight away when it is more than 70% sure. When at least three expenses share a purpose that no
-                                category covers, it adds a new one. Everything else stays as it is, and you can undo the run on this device.
+                                The AI's choice is saved straight away when it is more than 70% sure.{" "}
+                                {ws.data.canAddCategory && "When at least three expenses share a purpose that no category covers, it adds a new one. "}Everything else stays as it is, and you can undo the run on this device.
                             </p>
-                            {info.cost && <p><b>Uses about {credit(info.cost.estimate, info.cost)} of your Claude credit.</b> Used so far: {usedSoFar(info.cost)}.</p>}
                             <p className="dim"><small>
-                                Sends the descriptions, amounts and category names to Anthropic's Claude, without long numbers or UPI addresses. A description can
+                                Sends the descriptions, amounts and category names to Google's Gemini, without long numbers or UPI addresses. A description can
                                 still name a person. Private accounts of other people are left out.
                             </small></p>
                         </>
@@ -120,6 +120,7 @@ export default function SortEveryMonth({ ws, close }) {
             )}
             {busy && <p role="status">{busy} Keep this open.</p>}
             {error && <p className="error">{error}</p>}
+            {dialog}
         </Modal>
     );
 }
