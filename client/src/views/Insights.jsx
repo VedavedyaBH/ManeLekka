@@ -353,9 +353,23 @@ function Orders({ ws }) {
             setSorted({ done: Object.keys(found).length, left: others.length - Object.keys(found).length, used: r.used ?? null, ideas: r.ideas ?? [], items: others });
         });
     const names = categories.out.filter((n) => !linked.includes(n));
+    // the month's total, and how much of it has a payment in the app (only that is in the expenses)
+    const sum = (test) => list.reduce((n, o) => n + o.items.filter((i) => test(o, i)).reduce((k, i) => k + i.amount, 0), 0);
+    const total = sum(() => true);
+    const parts = [
+        [sum((o, i) => i.entry), "matched to a payment"],
+        [sum((o, i) => !i.entry && !o.balance), "waiting for a payment"],
+        [sum((o, i) => !i.entry && o.balance), "paid from Amazon balance"],
+    ].filter(([n]) => n > 0).map(([n, what]) => `${money(n)} ${what}`);
     return (
         <section className="card">
             <h2>Amazon orders in {monthLong(month)}</h2>
+            {list.length > 0 && (
+                <>
+                    <p className="insight-figure">{money(total)}</p>
+                    <p>{list.length} {list.length === 1 ? "order" : "orders"}{parts.length > 0 && `: ${parts.join(", ")}`}.</p>
+                </>
+            )}
             <p><small>
                 Only you see these. An order divides its payment between the categories of its items; the total stays the same.
                 {waiting > 0 && ` ${waiting} ${waiting === 1 ? "order is" : "orders are"} waiting for a payment, over all months. They attach when you import the statement that shows it.`} Your monthly summary uses the ones that are paid.
