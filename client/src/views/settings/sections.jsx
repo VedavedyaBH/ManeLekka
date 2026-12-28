@@ -53,6 +53,7 @@ const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n 
 /** Everyone: monthly and quarterly statements by email, on the day they choose. */
 export const StatementsSection = () => {
     const [pref, setPref] = useState(null);
+    const [sending, setSending] = useState(false);
     const [note, setNote] = useState("");
     const [error, setError] = useState("");
     const load = () => api("/me/statements").then(setPref, (e) => setError(e.message));
@@ -93,15 +94,19 @@ export const StatementsSection = () => {
                 <button
                     type="button"
                     className="ghost"
+                    aria-busy={sending}
+                    disabled={sending}
                     onClick={async () => {
                         setNote("");
                         setError("");
+                        setSending(true);
                         try {
                             const r = await api("/me/statements/test", {});
                             setNote(`Sent last month's and last quarter's statement to ${r.email}.`);
                         } catch (e) {
                             setError(e.message);
                         }
+                        setSending(false);
                     }}
                 >
                     Send me one now

@@ -10,13 +10,8 @@ const {
     ADMIN_EMAILS,
     APP_URL,
     CRON_SECRET,
-    ANTHROPIC_API_KEY,
-    ANTHROPIC_FEDERATION_RULE_ID,
-    ANTHROPIC_ORGANIZATION_ID,
-    ANTHROPIC_SERVICE_ACCOUNT_ID,
-    ANTHROPIC_WORKSPACE_ID,
+    GEMINI_API_KEY,
     AI_MONTHLY_LIMIT,
-    VERCEL,
 } = process.env;
 
 if (!DATABASE_URL || !JWT_SECRET || !INVITE_CODE) {
@@ -40,19 +35,9 @@ export const config = {
     appUrl: APP_URL?.replace(/\/+$/, ""),
     // Vercel's cron sends it as "Authorization: Bearer <CRON_SECRET>"; without it the daily statement emails are off.
     cronSecret: CRON_SECRET,
-    // Claude API key for the monthly summaries; without it the Insights tab shows the figures only.
-    anthropicKey: ANTHROPIC_API_KEY,
-    // Or no key at all, on Vercel only: Claude trusts the deployment's own identity (Workload Identity Federation).
-    // These are IDs, not secrets, and never expire. When set they are used instead of the key.
-    anthropicFederation:
-        VERCEL && ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_ORGANIZATION_ID
-            ? {
-                  federationRuleId: ANTHROPIC_FEDERATION_RULE_ID,
-                  organizationId: ANTHROPIC_ORGANIZATION_ID,
-                  serviceAccountId: ANTHROPIC_SERVICE_ACCOUNT_ID || undefined,
-                  workspaceId: ANTHROPIC_WORKSPACE_ID || undefined,
-              }
-            : null,
-    // The most summaries the whole app may write in a calendar month, so the bill has a ceiling.
-    aiMonthlyLimit: Number(AI_MONTHLY_LIMIT) || 100,
+    // Google Gemini API key for the chat on Home, the monthly summaries and sorting. Without it those are off, and
+    // Quick add falls back on simple rules.
+    geminiKey: GEMINI_API_KEY?.trim(),
+    // The most summaries and sorting runs for the whole app in a calendar month, so they leave free requests for the chat.
+    aiMonthlyLimit: Number(AI_MONTHLY_LIMIT) || 500,
 };

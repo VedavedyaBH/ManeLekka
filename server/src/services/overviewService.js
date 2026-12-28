@@ -6,6 +6,7 @@ import { label } from "../utils/labels.js";
 import { below, rootOf, withAncestors } from "../utils/tree.js";
 import { need, hasRole, seesAll, SUPER, WRITE, ADMIN } from "./accessService.js";
 import { CURRENCIES } from "../utils/currencies.js";
+import { aiReady } from "./aiService.js";
 import { categoriesFor } from "./categoryService.js";
 import { sharedBy } from "./linkService.js";
 import { isAppAdmin } from "./inviteService.js";
@@ -195,6 +196,7 @@ export async function getOverview(uid, id, month, scope) {
         me: label(await db.user.findUnique({ where: { id: uid } })),
         project: root.name,
         // what this user may do
+        ai: aiReady(), // the chat can read plain sentences and answer questions
         canAdd: has(id, WRITE),
         canIncome: has(id, ["owner", "admin"]),
         canManage: has(id, ["owner", "admin"]),

@@ -17,6 +17,14 @@ export const importLimiter = rateLimit({
     message: { error: "Too many imports. Wait 15 minutes and try again." },
 });
 
+/** The chat shares the app's free Gemini requests, so one person can't use them all up. Counted per person. */
+export const chatLimiter = rateLimit({
+    windowMs: 15 * 60e3,
+    limit: 40,
+    keyGenerator: (req) => req.uid, // the route comes after requireAuth
+    message: { error: "That was a lot of messages. Wait 15 minutes and try again." },
+});
+
 /**
  * Reads the Bearer token and puts the user's id on req.uid. A token issued before the user's
  * last password change is refused, so changing or resetting a password signs out everywhere else.

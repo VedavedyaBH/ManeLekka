@@ -1,4 +1,4 @@
-// Insights: the AI's monthly summary for the people who run a house (Super Owners and house owners).
+// Insights: the AI's monthly summary, for everyone who can open the house.
 //
 // Each person gets their own, written only from what they may see, so a summary can never give away a private account
 // or someone else's income. It is kept (Insight), shown in the Insights tab and put at the top of the monthly
@@ -7,10 +7,11 @@ import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { below, rootOf } from "../utils/tree.js";
 import { lastMonths, period } from "../utils/dates.js";
-import { need, seesAll, ADMIN } from "./accessService.js";
+import { need, seesAll } from "./accessService.js";
 import { aiReady, writeSummary } from "./aiService.js";
 import { spendingByMonth, billMonth } from "./cardService.js";
-import { creditUse, spendOne, thisMonth } from "./creditService.js";
+import { hasConsent, needConsent } from "./consentService.js";
+import { aiUse, spendOne, thisMonth } from "./creditService.js";
 import { visibleTo } from "./reportService.js";
 import { scrub } from "../utils/scrub.js";
 import { isAppAdmin } from "./inviteService.js";
@@ -47,7 +48,7 @@ function compare(categories, months) {
 /** The month's figures as this person may see them. `s` is spendingByMonth's result, reused for the AI and the screen. */
 async function figures(uid, orgId, month) {
     period(month); // checks the format
-    const { orgs, roles } = await need(uid, orgId, ADMIN);
+    const { orgs, roles } = await need(uid, orgId);
     const all = seesAll(roles, orgId);
     const ids = below(orgs, orgId);
     const s = await spendingByMonth(ids, uid, month, all);
@@ -179,7 +180,7 @@ export async function getInsight(uid, orgId, month) {
         early: isEarly(row, month),
         busy: !!row?.busyUntil && row.busyUntil > new Date(),
         rewritesLeft: unlimited ? null : Math.max(0, REWRITES - (row?.rewrites ?? 0)), // null: any number
-        cost: unlimited && aiReady() ? await creditUse(f.currency) : null, // app admins pay for it, so only they see it
+        use: unlimited && aiReady() ? await aiUse() : null, // the whole app's, so only app admins see it
         months: f.s.months,
         // the biggest moves against the usual level, for the chart next to the text
         movers: f.categories
@@ -195,6 +196,7 @@ export async function writeInsight(uid, orgId, month) {
     if (!aiReady()) fail(503, "AI summaries are not set up on this server");
     if (!lastMonths(thisMonth(), MONTHS_BACK).includes(month)) fail(400, "Summaries cover the last 12 months");
     const f = await figures(uid, orgId, month);
+    await needConsent(uid);
     if (!(f.s.months.at(-1).spent > 0)) fail(400, "There is no spending in this month to summarise yet");
 
     await db.insight.createMany({ data: [keyOf(uid, orgId, month)], skipDuplicates: true });
@@ -213,10 +215,8 @@ export async function writeInsight(uid, orgId, month) {
 
     const where = { userId_orgId_month: keyOf(uid, orgId, month) };
     const release = () => db.insight.update({ where, data: { busyUntil: null } }).catch(() => {});
-    let used = 0; // US dollars, for the reply
-    let useMonth;
     try {
-        useMonth = await spendOne();
+        await spendOne();
     } catch (e) {
         await release();
         throw e;
@@ -224,17 +224,14 @@ export async function writeInsight(uid, orgId, month) {
     try {
         const facts = await factsFor(uid, month, f);
         const content = tidy(
-            await writeSummary(facts, async (cost) => {
-                used = cost;
-                await db.aiUse.update({ where: { month: useMonth }, data: { cost: { increment: cost.toFixed(6) }, billed: { increment: 1 } } });
-            }),
+            await writeSummary(facts),
             f.categories,
         );
         await db.insight.update({
             where,
             data: { content, writtenAt: new Date(), busyUntil: null, rewrites: isRewrite ? { increment: 1 } : early ? 0 : row.rewrites },
         });
-        return { ok: true, ...((await isAppAdmin(uid)) ? { used } : {}) };
+        return { ok: true };
     } catch (e) {
         await release();
         // logged, never passed on: the API's own errors carry a status that the client would misread (401 signs out)
@@ -248,10 +245,10 @@ export async function insightForMail(uid, orgId, month) {
     try {
         const row = await find(uid, orgId, month);
         if (row?.content && !isEarly(row, month)) {
-            await need(uid, orgId, ADMIN); // may have lost the role since
+            await need(uid, orgId); // may have lost the role since
             return row.content;
         }
-        if (!aiReady()) return null;
+        if (!aiReady() || !(await hasConsent(uid))) return null;
         await writeInsight(uid, orgId, month);
         return (await find(uid, orgId, month))?.content ?? null;
     } catch (e) {

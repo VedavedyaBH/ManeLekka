@@ -1,7 +1,7 @@
 // Every endpoint in one place. Who may call each one is enforced in the matching service.
 import * as fx from "../controllers/fxController.js";
 import { Router } from "express";
-import { authLimiter, importLimiter, requireAuth } from "../middleware/auth.js";
+import { authLimiter, chatLimiter, importLimiter, requireAuth } from "../middleware/auth.js";
 import * as auth from "../controllers/authController.js";
 import * as user from "../controllers/userController.js";
 import * as org from "../controllers/orgController.js";
@@ -15,6 +15,7 @@ import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
 import * as nw from "../controllers/netWorthController.js";
 import { importMany, removeImport } from "../controllers/importController.js";
+import * as ai from "../controllers/chatController.js";
 import * as insights from "../controllers/insightController.js";
 import * as statements from "../controllers/statementController.js";
 
@@ -33,6 +34,8 @@ r.use(requireAuth);
 
 r.patch("/me", user.renameSelf);
 r.patch("/me/password", authLimiter, user.changeOwnPassword);
+r.get("/me/ai-consent", ai.consent); // may summaries and sorting send data to Gemini's free plan?
+r.post("/me/ai-consent", ai.agree); // {agree: true|false}
 r.get("/me/statements", statements.getPref); // statements by email: monthly, quarterly, day, scope
 r.patch("/me/statements", statements.setPref);
 r.post("/me/statements/test", statements.test); // sends last month's and last quarter's now
@@ -49,15 +52,18 @@ r.get("/orgs/:id", org.overview); // everything the Overview and Settings screen
 r.get("/orgs/:id/trend", org.trend); // ?month=YYYY-MM&step=week|month|quarter
 r.get("/orgs/:id/report", org.report); // monthly and quarterly statement
 
+// Home: the chat that adds entries and answers questions
+r.post("/orgs/:id/chat", chatLimiter, ai.ask); // {message, earlier, today, month, scope} -> {kind, entries, answers}
+
 // Insights: credit card spending by month, and the AI's monthly summary
 r.get("/orgs/:id/cards", insights.cards); // ?month=
 r.patch("/txns/:id/bill", insights.setBill); // {month} the spending it pays, {counts} expense or transfer
 r.post("/orgs/:id/cards/settle", insights.settle); // {month} correct bills recorded before the app sorted them out
-r.get("/orgs/:id/sort", insights.sortInfo); // ?count= is AI sorting available, and what it costs (app admins)
-r.get("/orgs/:id/sort/all", insights.sortAllInfo); // how many expenses sit under Other, in every month
-r.post("/orgs/:id/sort/all", importLimiter, insights.sortAll); // categories for all of them (Super Owner); saves nothing
+r.get("/orgs/:id/sort", insights.sortInfo); // is AI sorting available
+r.get("/orgs/:id/sort/all", insights.sortAllInfo); // how many expenses under Other they may change, in every month
+r.post("/orgs/:id/sort/all", importLimiter, insights.sortAll); // categories for all of them that this person may change; saves nothing
 r.post("/orgs/:id/sort", importLimiter, insights.sort); // {rows} suggest categories for a statement's entries
-r.get("/orgs/:id/insights", insights.get); // ?month= house owners
+r.get("/orgs/:id/insights", insights.get); // ?month=
 r.post("/orgs/:id/insights", insights.write); // {month} the first one, or a rewrite (one each; app admins any number)
 
 // People

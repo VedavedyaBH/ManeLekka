@@ -1,12 +1,14 @@
-// Insights: the AI's summary of the month (people who run the house) and credit card spending by the month it belongs
+// Insights: the AI's summary of the month and credit card spending by the month it belongs
 // to (everyone). Neither changes any total: the Overview and the Report keep going by the date money moved.
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Spend, Trend } from "../components/Charts.jsx";
 import NewCategories from "../components/NewCategories.jsx";
+import { Loading } from "../components/Loading.jsx";
 import OrderItems from "../components/OrderItems.jsx";
 import RowMenu from "../components/RowMenu.jsx";
-import { credit, day, money, rupees, usedSoFar } from "../format.js";
+import { useAiConsent } from "../components/AiConsent.jsx";
+import { day, money, rupees } from "../format.js";
 
 const monthLong = (m) => new Date(m + "-01").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 /** "2026-12" moved by n months. */
@@ -32,13 +34,11 @@ function useData(path) {
 }
 
 export default function Insights({ ws }) {
-    const { data } = ws;
-    const [tab, setTab] = useState("summary");
-    const show = data.canManage || tab !== "summary" ? tab : "cards"; // the summary is for the people who run the house
+    const [show, setTab] = useState("summary");
     return (
         <>
             <div className="segmented insight-tabs" role="group" aria-label="Show">
-                {data.canManage && <button type="button" aria-pressed={show === "summary"} onClick={() => setTab("summary")}>Monthly summary</button>}
+                <button type="button" aria-pressed={show === "summary"} onClick={() => setTab("summary")}>Monthly summary</button>
                 <button type="button" aria-pressed={show === "cards"} onClick={() => setTab("cards")}>Credit cards</button>
                 <button type="button" aria-pressed={show === "orders"} onClick={() => setTab("orders")}>Orders</button>
             </div>
@@ -53,25 +53,19 @@ function Summary({ ws: { sel, month } }) {
     const { data: d, error, reload } = useData(`/orgs/${sel}/insights?month=${month}`);
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState("");
-    const [used, setUsed] = useState(null); // US dollars the last summary cost (app admins)
-    useEffect(() => {
-        setMsg("");
-        setUsed(null);
-    }, [month]);
+    const [consent, dialog] = useAiConsent();
+    useEffect(() => setMsg(""), [month]);
     if (error) return <p className="error">{error}</p>;
-    if (!d) return <section className="card" aria-busy="true"><p>Loading the figures...</p></section>;
+    if (!d) return <Loading label="Loading the figures" lines={5} />;
 
     const write = async () => {
         const again = d.summary && !d.early;
         if (again && d.rewritesLeft === 1 && !window.confirm(`You can rewrite the ${monthLong(month)} summary once. Use it now?`)) return;
-        // app admins pay for the credit: say what this will cost and what is spent before every one
-        if (d.cost && !window.confirm(`This will use about ${credit(d.cost.estimate, d.cost)} of your Claude credit.\n\nAlready used: ${usedSoFar(d.cost)}.\n\nWrite the summary?`)) return;
         setBusy(true);
         setMsg("");
-        setUsed(null);
         try {
-            const reply = await api(`/orgs/${sel}/insights`, { month });
-            setUsed(reply.used ?? null);
+            if (!(await consent())) return setBusy(false);
+            await api(`/orgs/${sel}/insights`, { month });
         } catch (e) {
             setMsg(e.message);
         }
@@ -84,17 +78,13 @@ function Summary({ ws: { sel, month } }) {
     const writeLabel = !s ? "Write this month's summary" : d.early ? "Update it for the full month" : "Rewrite";
     const left = d.rewritesLeft == null ? "Rewrite it as often as you like." : d.rewritesLeft ? "You can rewrite it once." : "You have used your rewrite for this month.";
 
-    const creditNote = d.cost && (
-        <p className="insight-credit" role="status">
-            <small>
-                {used != null && <b>That summary used {credit(used, d.cost)}. </b>}
-                Claude credit used: {usedSoFar(d.cost)}. This covers everyone's summaries, the emailed ones and sorted imports.
-            </small>
-        </p>
+    const useNote = d.use && (
+        <p className="insight-credit"><small>Free on Gemini's free plan. {d.use.runs} of the app's {d.use.limit} summaries and sorting runs are used this month.</small></p>
     );
 
     return (
         <>
+            {dialog}
             {s ? (
                 <section className="card insight">
                     <p className="insight-kicker">{monthLong(month)}{d.early || d.inProgress ? ", so far" : ""}</p>
@@ -106,9 +96,9 @@ function Summary({ ws: { sel, month } }) {
                             Written by AI on {day(d.writtenAt)} from the figures you can see. Check before acting on it.{" "}
                             {d.early ? "The month has ended since, so updating it does not use your rewrite." : left}
                         </small>
-                        {canWrite && <button className="ghost" disabled={working} onClick={write}>{working ? "Writing..." : writeLabel}</button>}
+                        {canWrite && <button className="ghost" aria-busy={working} disabled={working} onClick={write}>{working ? "Writing..." : writeLabel}</button>}
                     </div>
-                    {creditNote}
+                    {useNote}
                     {msg && <p className="error">{msg}</p>}
                 </section>
             ) : (
@@ -121,18 +111,18 @@ function Summary({ ws: { sel, month } }) {
                               ? "Summaries cover the last 12 months."
                               : !d.hasSpending
                                 ? "There is no spending in this month to summarise yet."
-                                : "Get a short read on where the money went, what changed and what is worth trying. It also comes with your monthly statement email."}
+                                : "Get a short read on where the money went, what changed and what is worth trying. If you run the house, it also comes with your monthly statement email."}
                     </p>
                     {canWrite && (
                         <>
-                            <button disabled={working} onClick={write}>{working ? "Writing, about half a minute..." : writeLabel}</button>
+                            <button aria-busy={working} disabled={working} onClick={write}>{working ? "Writing, about half a minute..." : writeLabel}</button>
                             <p><small>
-                                Sends this house's totals, category names and largest entries' descriptions to Anthropic's Claude, with the names and prices of what you ordered from Amazon, if you imported that. Account names, people's names on
+                                Sends this house's totals, category names and largest entries' descriptions to Google's Gemini, with the names and prices of what you ordered from Amazon, if you imported that. Account names, people's names on
                                 accounts and long numbers are left out, but a description can still name a shop or a person.
                             </small></p>
                         </>
                     )}
-                    {creditNote}
+                    {useNote}
                     {msg && <p className="error">{msg}</p>}
                 </section>
             )}
@@ -211,7 +201,7 @@ function Cards({ ws }) {
     const [by, setBy] = useState("spent");
     const [msg, setMsg] = useState("");
     if (error) return <p className="error">{error}</p>;
-    if (!d) return <section className="card" aria-busy="true"><p>Loading...</p></section>;
+    if (!d) return <Loading label="Loading" lines={5} />;
 
     const now = d.months.at(-1);
     const act = async (path, body, method) => {
@@ -310,12 +300,11 @@ function Orders({ ws }) {
     const [draft, setDraft] = useState({}); // item id -> the category the AI suggests or the person chose, until saved
     const [ai, setAi] = useState(null);
     const [refused, setRefused] = useState(() => JSON.parse(localStorage.notPayments || "[]")); // "order payment" pairs answered No
-    const [sorted, setSorted] = useState(null); // {done, left, used, ideas, items}
+    const [sorted, setSorted] = useState(null); // {done, left, ideas, items}
     const [busy, setBusy] = useState("");
     const list = (d?.orders ?? []).filter((o) => o.date.startsWith(month)).map((o) => ({ ...o, items: o.items.map((i) => ({ ...i, saved: i.category, category: draft[i.id] ?? i.category })) }));
     const items = list.flatMap((o) => o.items);
     const others = items.filter((i) => i.category === "Other").slice(0, 500); // the server's limit
-    const different = new Set(others.map((i) => i.name.toLowerCase())).size;
     const changes = items.filter((i) => i.category !== i.saved).map((i) => ({ id: i.id, category: i.category }));
     useEffect(() => {
         setDraft({});
@@ -323,10 +312,10 @@ function Orders({ ws }) {
         setMsg("");
     }, [month, sel]);
     useEffect(() => {
-        if (different) api(`/orgs/${sel}/sort?count=${different}`).then(setAi).catch(() => {});
-    }, [sel, different]);
+        if (others.length) api(`/orgs/${sel}/sort`).then(setAi).catch(() => {});
+    }, [sel, others.length > 0]);
     if (error) return <p className="error">{error}</p>;
-    if (!d) return <section className="card" aria-busy="true"><p>Loading your orders...</p></section>;
+    if (!d) return <Loading label="Loading your orders" lines={5} />;
     const waiting = d.orders.filter((o) => !o.balance && o.items.some((i) => !i.entry)).length;
     const work = async (what, fn) => {
         setBusy(what);
@@ -347,11 +336,12 @@ function Orders({ ws }) {
         });
     const sort = () =>
         work("sort", async () => {
+            if (!(await consent())) return;
             const r = await api(`/orgs/${sel}/sort`, { month, rows: others.map((i) => ({ direction: "out", amount: i.amount, text: i.name })) });
             const found = {};
             others.forEach((i, k) => names.includes(r.categories[k]) && r.categories[k] !== "Other" && (found[i.id] = r.categories[k]));
             setDraft((old) => ({ ...old, ...found }));
-            setSorted({ done: Object.keys(found).length, left: others.length - Object.keys(found).length, used: r.used ?? null, ideas: r.ideas ?? [], items: others });
+            setSorted({ done: Object.keys(found).length, left: others.length - Object.keys(found).length, ideas: r.ideas ?? [], items: others });
         });
     const maybe = d.orders.filter((o) => o.maybe && !refused.includes(`${o.id} ${o.maybe.id}`)); // over all months
     const refuse = (o) => {
@@ -376,6 +366,7 @@ function Orders({ ws }) {
     ].filter(([n]) => n > 0).map(([n, what]) => `${money(n)} ${what}`);
     return (
         <>
+        {dialog}
         {maybe.length > 0 && (
             <section className="card">
                 <h2>Is this the payment?</h2>
@@ -398,10 +389,9 @@ function Orders({ ws }) {
             </small></p>
             {ai?.ready && others.length > 0 && !sorted && (
                 <div className="ai-sort">
-                    <button type="button" className="ghost" disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort \"Other\" items with AI"}</button>
+                    <button type="button" className="ghost" aria-busy={busy === "sort"} disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort \"Other\" items with AI"}</button>
                     <p><small>
-                        {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
-                        Sends the names and prices of {others.length} {others.length === 1 ? "item" : "items"} and your category names to Anthropic's Claude. You check the result before it is saved.
+                        Sends the names and prices of {others.length} {others.length === 1 ? "item" : "items"} and your category names to Google's Gemini. You check the result before it is saved.
                         {canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
                     </small></p>
                 </div>
@@ -411,7 +401,6 @@ function Orders({ ws }) {
                     <p role="status">
                         {sorted.done ? `Found a category for ${sorted.done} ${sorted.done === 1 ? "item" : "items"}. Open the orders to check, then save.` : "None of the names say clearly where they belong."}
                         {sorted.left > 0 && sorted.done > 0 && ` ${sorted.left} stay under Other.`}
-                        {sorted.used != null && ai?.cost && <small> That used {credit(sorted.used, ai.cost)}.</small>}
                     </p>
                     <NewCategories ws={ws} ideas={sorted.ideas} use={(idea, name) => setDraft((old) => ({ ...old, ...Object.fromEntries(idea.rows.map((k) => [sorted.items[k].id, name])) }))} />
                 </>
@@ -424,7 +413,7 @@ function Orders({ ws }) {
             })}
             {changes.length > 0 && (
                 <div className="form-actions order-save">
-                    <button key="save" type="button" disabled={!!busy} onClick={save}>{busy === "save" ? "Saving..." : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}</button>
+                    <button key="save" type="button" aria-busy={busy === "save"} disabled={!!busy} onClick={save}>{busy === "save" ? "Saving..." : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}</button>
                     <button key="cancel" type="button" className="ghost" disabled={!!busy} onClick={() => (setDraft({}), setSorted(null))}>Cancel</button>
                 </div>
             )}

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { hasToken } from './api.js';
 import { useWorkspace, VIEWS } from './hooks/useWorkspace.js';
+import { Loading, Progress } from './components/Loading.jsx';
 import Header from './components/Header.jsx';
 import Tree from './components/Tree.jsx';
 import AuthPage from './views/AuthPage.jsx';
@@ -23,12 +24,13 @@ export default function App() {
   const ws = useWorkspace(signedIn);
 
   if (!signedIn)
-    return signingIn
+    return <><Progress />{signingIn
       ? <AuthPage start={signingIn} onDone={() => setSignedIn(true)} onBack={() => { setSigningIn(null); scrollTo(0, 0); }} />
-      : <Landing onSignIn={(mode = 'signin') => { setSigningIn(mode); scrollTo(0, 0); }} />;
+      : <Landing onSignIn={(mode = 'signin') => { setSigningIn(mode); scrollTo(0, 0); }} />}</>;
 
   const { data, view } = ws;
   return <>
+    <Progress />
     <Header title={data?.project} views={VIEWS.filter(v => v !== 'Balance sheet' || data?.owner || data?.hasOwn)} admin={data?.appAdmin} view={view} setView={ws.setView} me={data?.me} role={data?.role} />
     <main className="app">
       <nav><h2>Organisation</h2><Tree orgs={ws.orgs} sel={ws.sel} pick={ws.setSel} /></nav>
@@ -46,9 +48,10 @@ export default function App() {
           {(view === 'Overview' || view === 'Report' || view === 'Insights') && <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />}
         </div>
         <p className="error">{ws.error}</p>
+        {!data && !ws.loaded && !['Invitations', 'Guide'].includes(view) && <Loading label="Loading your house" home={view === 'Overview'} />}
         {/* key={ws.sel} resets the open "add entry" form when another org is selected */}
         {view === 'Overview' && data && <Overview key={ws.sel} ws={ws} />}
-        {view === 'Report' && <ReportView ws={ws} />}
+        {view === 'Report' && data && <ReportView ws={ws} />}
         {view === 'Balance sheet' && data && <BalanceSheet ws={ws} />}
         {view === 'Insights' && data && <Insights key={ws.sel} ws={ws} />}
         {view === 'Rules' && data && <Rules ws={ws} />}

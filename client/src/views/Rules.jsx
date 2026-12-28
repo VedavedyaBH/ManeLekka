@@ -48,9 +48,11 @@ function RuleForm({ ws, rule, onDone }) {
     const cats = data.categories[v.direction];
     const linked = data.linked || []; // categories tied to an investment or loan
     const useText = v.match !== "amount", useAmount = v.match !== "text";
+    const [busy, setBusy] = useState(false);
     const submit = async (e) => {
         e.preventDefault();
         setError("");
+        setBusy(true);
         const body = {
             accountId: v.accountId || null,
             direction: v.direction,
@@ -65,6 +67,7 @@ function RuleForm({ ws, rule, onDone }) {
             onDone();
         } catch (x) {
             setError(x.message);
+            setBusy(false);
         }
     };
     return (
@@ -163,7 +166,7 @@ function RuleForm({ ws, rule, onDone }) {
                 </label>
             )}
             <div className="form-actions">
-                <button>{rule ? "Save rule" : "Add rule"}</button>
+                <button aria-busy={busy} disabled={busy}>{rule ? "Save rule" : "Add rule"}</button>
                 <button type="button" className="ghost" onClick={onDone}>
                     Cancel
                 </button>

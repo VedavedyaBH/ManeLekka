@@ -1,5 +1,5 @@
-// Quick add: turns a short sentence like "Spent 300 on groceries" or "450 dinner yesterday" into a
-// draft entry. Rule based, no AI: it finds an amount, income or expense, a category, an account
+// Turns a short sentence like "Spent 300 on groceries" or "450 dinner yesterday" into a draft entry, for when the
+// chat's AI is off or busy (components/Chat.jsx). Rule based: it finds an amount, income or expense, a category, an account
 // and a date. Anything it can't tell is left for the user to pick on the confirm card.
 
 /** Words that point to a category, keyed by the category's name (lower case). */
@@ -119,6 +119,14 @@ function describe(text, accountWords) {
 /** Guesses a category for a statement line, from the family's own category names and the word hints above. */
 export const guessCategory = (text, names, direction) => findCategory(text, names, direction);
 
+const accountWords = (a) => words(a.name).filter((w) => w.length > 2);
+/** The account whose name shares the most words with the text, or undefined. */
+export function findAccount(text, accounts) {
+    const said = words(text);
+    const score = (a) => accountWords(a).filter((w) => said.includes(w)).length;
+    return [...accounts].sort((a, b) => score(b) - score(a)).find((a) => score(a) > 0);
+}
+
 export function parseEntry(text, ctx) {
     text = String(text || "").trim();
     if (!text) return { error: 'Type something like "300 groceries".' };
@@ -136,8 +144,7 @@ export function parseEntry(text, ctx) {
         return { error: "You can add expenses only. Ask the house owner to add income." };
 
     // Account: named in the text ("from HDFC", "cash"), else the last one used, else the first.
-    const accountWords = (a) => words(a.name).filter((w) => w.length > 2);
-    const named = ctx.accounts.find((a) => accountWords(a).some((w) => words(text).includes(w)));
+    const named = findAccount(text, ctx.accounts);
     const last = ctx.accounts.find((a) => a.id === ctx.lastAccountId);
     const account = named || last || ctx.accounts[0];
 

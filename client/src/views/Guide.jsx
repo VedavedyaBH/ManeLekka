@@ -200,9 +200,11 @@ export default function Guide({ ws }) {
                 <p className="who">Everyone except viewers</p>
                 <ol>
                     <li>
-                        On <Ui>Overview</Ui>, type into <Ui>Quick add</Ui> the way you would say it: "Spent 300 on
-                        groceries", "2k petrol yesterday", "450 dinner 5 dec". Choose <Ui>Read it</Ui>, check the
-                        amount, account, date and category it filled in, then save.
+                        At the top of <Ui>Overview</Ui>, tell the chat what you spent, in your own words: "vegetables 240 and an auto
+                        for 80 yesterday", "paid 1.5k for electricity from HDFC on Friday". It fills in a card for each one. Check
+                        it, then save. Ask it questions too, like "Where am I spending a lot this month?" or "How much did we spend on
+                        groceries in October?": the answer comes from your entries, with the entries behind it. Google's Gemini reads what you type there, so leave out
+                        anything private. Your figures are not sent.
                     </li>
                     <li>
                         Or use <Ui>Add expense</Ui> and <Ui>Add income</Ui> to fill in the form yourself. Income can
@@ -222,7 +224,7 @@ export default function Guide({ ws }) {
                         <Ui>Sort "Other" with AI</Ui> above the list suggests better categories from the descriptions. Pick another
                         category in the filter to sort that one instead. Nothing changes until you approve it. If the
                         same kind of entry keeps landing under Other, the Super Owner is offered a new category for it: one click adds it.
-                        <Ui>Sort every month</Ui> does all months in one go, without a check, and can be undone on the same device.
+                        <Ui>Sort every month</Ui> does all the entries you can change, over all months, in one go, without a check, and can be undone on the same device.
                     </li>
                     <li>
                         To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card
@@ -253,9 +255,10 @@ export default function Guide({ ws }) {
                         money went, and each person's contribution. Change the month at the top.
                     </li>
                     <li>
-                        <Ui>Insights</Ui> has two parts. <Ui>Monthly summary</Ui> (Super Owners and house owners) is a short AI
-                        write-up of where the money went, what changed and what is worth trying. It also comes with your
-                        monthly statement email, and you can rewrite each month's once. <Ui>Credit cards</Ui> shows card spending by
+                        <Ui>Insights</Ui>: <Ui>Monthly summary</Ui> is a short AI
+                        write-up of where the money went, what changed and what is worth trying. Everyone gets their own, from what they
+                        may see, and can rewrite each month's once. Before the first one, or the first sorting run, the app tells you what goes to Google
+                        and asks if you agree. You can change that in <Ui>Settings</Ui>, AI and your data. For those who run a house, it also comes with the monthly statement email. <Ui>Credit cards</Ui> shows card spending by
                         the month it belongs to: a bill paid by the 15th counts for the month before. The menu next to a bill
                         corrects its month, or whether it counts. Your totals elsewhere still go by the payment date.
                     </li>

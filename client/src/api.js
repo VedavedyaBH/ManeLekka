@@ -1,5 +1,23 @@
 // The only place that talks to the server. Every request carries the login token.
-export async function api(path, body, method = body ? "POST" : "GET") {
+let open = 0;
+const listeners = new Set();
+const count = (n) => {
+    open += n;
+    listeners.forEach((f) => f());
+};
+/** Whether any request is under way, for the bar along the top (components/Loading.jsx). */
+export const requests = { any: () => open > 0, subscribe: (f) => (listeners.add(f), () => listeners.delete(f)) };
+
+export async function api(...args) {
+    count(1);
+    try {
+        return await call(...args);
+    } finally {
+        count(-1);
+    }
+}
+
+async function call(path, body, method = body ? "POST" : "GET") {
     const res = await fetch("/api" + path, {
         method,
         body: body && JSON.stringify(body),

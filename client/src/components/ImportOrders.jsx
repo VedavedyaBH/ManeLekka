@@ -1,9 +1,11 @@
 // Import Amazon orders: the file was read on this device (statement/orders.js). Each order is matched to its payment in the
 // app and divides it between the categories of its items, so nothing is added to the expenses, unless the person asks
 // for that for orders without a payment. "Sort with AI" is optional and sends item names.
+import { Lines } from "./Loading.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
-import { credit, day, money, usedSoFar } from "../format.js";
+import { day, money } from "../format.js";
+import { useAiConsent } from "./AiConsent.jsx";
 import NewCategories from "./NewCategories.jsx";
 import OrderItems from "./OrderItems.jsx";
 
@@ -29,7 +31,8 @@ export default function ImportOrders({ ws, file, close }) {
     const [rest, setRest] = useState("list");
     const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
     const [ai, setAi] = useState(null);
-    const [sorted, setSorted] = useState(null); // {done, left, used, ideas, names}
+    const [consent, dialog] = useAiConsent();
+    const [sorted, setSorted] = useState(null); // {done, left, ideas, names}
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     const [result, setResult] = useState(null);
@@ -56,7 +59,7 @@ export default function ImportOrders({ ws, file, close }) {
     }, [all, sel]);
     const count = Math.min(products.length, MAX_SORT);
     useEffect(() => {
-        if (state && count) api(`/orgs/${sel}/sort?count=${count}`).then(setAi).catch(() => {});
+        if (state && count) api(`/orgs/${sel}/sort`).then(setAi).catch(() => {});
     }, [state, count, sel]);
 
     async function sort() {
@@ -64,11 +67,12 @@ export default function ImportOrders({ ws, file, close }) {
         setBusy("sort");
         setError("");
         try {
+            if (!(await consent())) return setBusy("");
             const r = await api(`/orgs/${sel}/sort`, { rows: batch.map((i) => ({ direction: "out", amount: i.amount, text: i.name })) });
             const found = {};
             batch.forEach((i, k) => names.includes(r.categories[k]) && !(i.name in chosen) && (found[i.name] = r.categories[k]));
             setChosen((c) => ({ ...found, ...c }));
-            setSorted({ done: r.categories.filter(Boolean).length, left: r.categories.filter((c) => !c).length, used: r.used ?? null, ideas: r.ideas ?? [], names: batch.map((i) => i.name) });
+            setSorted({ done: r.categories.filter(Boolean).length, left: r.categories.filter((c) => !c).length, ideas: r.ideas ?? [], names: batch.map((i) => i.name) });
         } catch (e) {
             setError(e.message);
         }
@@ -112,7 +116,7 @@ export default function ImportOrders({ ws, file, close }) {
                 {error && <p className="error">{error}</p>}
                 <div className="form-actions">
                     <button key="done" type="button" onClick={close}>Done</button>
-                    {result.batch && !result.undone && <button key="undo" type="button" className="ghost danger-text" disabled={!!busy} onClick={undo}>Undo this import</button>}
+                    {result.batch && !result.undone && <button key="undo" type="button" className="ghost danger-text" aria-busy={!!busy} disabled={!!busy} onClick={undo}>Undo this import</button>}
                 </div>
             </div>
         );
@@ -121,7 +125,7 @@ export default function ImportOrders({ ws, file, close }) {
             <h2>Amazon orders</h2>
             <p>The file was read on this device. Only order numbers, dates, item names and prices are saved, never your addresses or card numbers. Only you will see the items.</p>
             <label className="orders-from">Orders since<input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-            {!all.length ? <p>No orders since then.</p> : !state ? !error && <p className="dim">Looking for their payments...</p> : !list.length ? <p>All {orders(all.length)} are in the app already.</p> : (
+            {!all.length ? <p>No orders since then.</p> : !state ? !error && <Lines label="Looking for their payments" /> : !list.length ? <p>All {orders(all.length)} are in the app already.</p> : (
                 <>
                     <p role="status">
                         <b>{orders(list.length)}, {money(list.reduce((n, o) => n + o.total, 0))}.</b> {matched} {matched === 1 ? "has its" : "have their"} payment in the app
@@ -151,17 +155,17 @@ export default function ImportOrders({ ws, file, close }) {
                     )}
                     {ai?.ready && !sorted && (
                         <div className="ai-sort">
-                            <button type="button" className="ghost" disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort items with AI"}</button>
+                            {dialog}
+                            <button type="button" className="ghost" aria-busy={busy === "sort"} disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort items with AI"}</button>
                             <p className="dim"><small>
-                                {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
-                                Sends {count} item names, their prices and your category names to Anthropic's Claude.{products.length > MAX_SORT && ` There are ${products.length} items, so this takes the first ${MAX_SORT}.`}
+                                Sends {count} item names, their prices and your category names to Google's Gemini.{products.length > MAX_SORT && ` There are ${products.length} items, so this takes the first ${MAX_SORT}.`}
                                 {data.canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
                             </small></p>
                         </div>
                     )}
                     {sorted && (
                         <>
-                            <p role="status">Sorted {sorted.done} items.{sorted.left > 0 && ` ${sorted.left} were not clear, so check those.`}{sorted.used != null && ai?.cost && <small className="dim"> That used {credit(sorted.used, ai.cost)}.</small>}</p>
+                            <p role="status">Sorted {sorted.done} items.{sorted.left > 0 && ` ${sorted.left} were not clear, so check those.`}</p>
                             <NewCategories ws={ws} ideas={sorted.ideas} use={(idea, name) => setChosen((c) => ({ ...c, ...Object.fromEntries(idea.rows.map((k) => [sorted.names[k], name])) }))} />
                         </>
                     )}
@@ -174,7 +178,7 @@ export default function ImportOrders({ ws, file, close }) {
             )}
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
-                {state && list.length > 0 && <button key="save" type="button" disabled={!!busy || (rest === "expense" && !accountId)} onClick={save}>{busy === "save" ? "Saving..." : `Save ${orders(list.length)}`}</button>}
+                {state && list.length > 0 && <button key="save" type="button" aria-busy={busy === "save"} disabled={!!busy || (rest === "expense" && !accountId)} onClick={save}>{busy === "save" ? "Saving..." : `Save ${orders(list.length)}`}</button>}
                 <button key="cancel" type="button" className="ghost" onClick={close}>Cancel</button>
             </div>
         </div>
