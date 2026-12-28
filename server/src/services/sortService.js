@@ -1,6 +1,7 @@
-// "Sort with AI" on the statement import: suggests a category for each entry before anything is saved. Only the
+// "Sort with AI", on the statement import and on the entries already saved (Overview): suggests a category for each
+// entry, from the family's own list (built-in and custom names). It never saves anything. Only the
 // descriptions (cleaned of numbers and addresses), amounts and category names are sent. The person still checks the
-// list, and only their approved rows are saved, by importService.
+// list, and only what they approve is saved, by importService or txnService.recategorise.
 import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { rootOf } from "../utils/tree.js";

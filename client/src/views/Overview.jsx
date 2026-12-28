@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, Fragment } from "react";
 import Form from "../components/Form.jsx";
 import { api } from "../api.js";
 import Modal from "../components/Modal.jsx";
+import Recategorise from "../components/Recategorise.jsx";
 import ImportStatement from "../components/ImportStatement.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
 import { money, moneyIn, rupees, share, same, day, change } from "../format.js";
@@ -617,6 +618,7 @@ function matches(t, words) {
 function Entries({ ws }) {
     const { data } = ws;
     const [open, setOpen] = useState(null);
+    const [sorting, setSorting] = useState(null); // the entries being sorted with AI: {from, entries, skipped}
     const [page, setPage] = useState(0);
     // filters: direction, one category, and search words; they apply to this month's entries in the browser
     const [dir, setDir] = useState("all");
@@ -633,6 +635,13 @@ function Entries({ ws }) {
     const at = Math.min(page, Math.max(0, pages - 1)); // the list can shrink after a delete
     const shown = list.slice(at * PAGE, (at + 1) * PAGE);
     const total = (d) => list.filter((t) => t.direction === d).reduce((s, t) => s + t.amount, 0);
+    // Sort with AI works on what the filters show: the chosen category, or "Other" when none is chosen
+    const from = cat || "Other";
+    const toSort = list.filter((t) => t.canDelete && (t.category || "Other") === from);
+    const startSort = () => {
+        const entries = toSort.filter((t) => t.note?.trim());
+        setSorting({ from, entries, skipped: toSort.length - entries.length });
+    };
     const turn = (p) => {
         setPage(p);
         document.getElementById("entries")?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -667,6 +676,12 @@ function Entries({ ws }) {
                             </button>
                         </p>
                     )}
+                </div>
+            )}
+            {toSort.length > 0 && (
+                <div className="recat-start">
+                    <button type="button" className="ghost" onClick={startSort}>Sort "{from}" with AI</button>
+                    <small className="dim">{toSort.length} {toSort.length === 1 ? "entry" : "entries"} under {from}. You check the new categories first.</small>
                 </div>
             )}
             {list.length ? (
@@ -721,6 +736,7 @@ function Entries({ ws }) {
             ) : (
                 <p>{data.entries.length ? "No entries match these filters." : "No entries to show for this month."}</p>
             )}
+            {sorting && <Recategorise ws={ws} {...sorting} close={() => setSorting(null)} />}
             {open && <EntryDetails t={open} ws={ws} close={() => setOpen(null)} />}
         </section>
     );

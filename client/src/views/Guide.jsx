@@ -218,7 +218,9 @@ export default function Guide({ ws }) {
                     </li>
                     <li>
                         Tap any entry in the list to see all its details. Choose <Ui>Edit</Ui> there to change its date, account,
-                        category or description, or <Ui>Delete</Ui> to remove it.
+                        category or description, or <Ui>Delete</Ui> to remove it. If too much sits under Other,{" "}
+                        <Ui>Sort "Other" with AI</Ui> above the list suggests better categories from the descriptions. Pick another
+                        category in the filter to sort that one instead. Nothing changes until you approve it.
                     </li>
                     <li>
                         To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card

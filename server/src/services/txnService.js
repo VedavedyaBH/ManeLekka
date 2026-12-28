@@ -107,6 +107,34 @@ export async function editEntry(uid, id, body) {
     return { ok: true };
 }
 
+/**
+ * Changes the category of several entries at once: changes = [{id, category}]. Each needs the same permission as
+ * editing it. Nothing is saved unless every change is allowed.
+ */
+export async function recategorise(uid, changes) {
+    if (!Array.isArray(changes) || !changes.length) fail(400, "Pick at least one entry to change");
+    if (changes.length > 500) fail(400, "Change up to 500 entries at a time");
+    const wanted = new Map(changes.map((c) => [String(c?.id), c?.category]));
+    const entries = await db.txn.findMany({ where: { id: { in: [...wanted.keys()] } } });
+    if (entries.length !== wanted.size) fail(404, "Some of these entries are gone. Reload and try again.");
+    const access = new Map(); // account id -> usableAccount's answer and the family's categories
+    for (const accountId of new Set(entries.map((t) => t.accountId))) {
+        const account = await usableAccount(uid, accountId);
+        access.set(accountId, { account, allowed: await categoriesFor(rootOf(account.orgs, account.orgId).id) });
+    }
+    const groups = new Map(); // category -> entry ids
+    for (const t of entries) {
+        const category = wanted.get(t.id);
+        if (!access.get(t.accountId).allowed[t.direction]?.includes(category)) fail(400, "Choose a category");
+        groups.set(category, [...(groups.get(category) ?? []), t.id]);
+    }
+    await db.$transaction([...groups].map(([category, ids]) => db.txn.updateMany({ where: { id: { in: ids } }, data: { category } })));
+    // an entry that has become a card bill is counted only if its purchases are not in the app
+    for (const [accountId, { account }] of access)
+        await settleBills(uid, account, { accountId, id: { in: entries.map((t) => t.id) } }).catch((e) => console.error("card bills not settled:", e.message));
+    return { ok: true, changed: entries.length };
+}
+
 export async function removeEntry(uid, id) {
     const entry = await db.txn.findUnique({ where: { id } });
     if (!entry) fail(404, "Entry not found");
