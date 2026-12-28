@@ -1,16 +1,17 @@
-// Credit cards: what was spent on them each month, whenever the bill was paid.
+// Credit cards: what was spent on them each month, whenever the bill was paid, with nothing counted twice.
 //
-// A card bill paid on 30 December or on 3 January is December's spending either way, but the Overview and the Report
-// go by the date money left the bank, so one month can hold two bills and the next none. This service re-reads the
-// same entries by the month of spending. It never changes totals: those keep going by date.
+// Card spending reaches the app in two ways, and a house can use either or both:
+//  * purchases entered (or imported) on an account marked as a credit card, by purchase date;
+//  * the bill, paid from a bank account.
+// When a bill's purchases are in the app the bill is recorded as a transfer, else as an expense. The app decides which
+// (coveredBy) and records it (settleBills) when a statement is imported or an entry is added, so every total in the app
+// is right without anyone sorting it out by hand. A person can overrule it for one bill (Txn.billFixed).
 //
-// Card spending comes from two places, and a house can use either:
-//  * purchases entered (or imported) on an account marked as a credit card, by purchase date. The bill payment is
-//    then a transfer, as the statement import suggests;
-//  * a bill paid from a bank account and recorded as an expense, when nobody enters the purchases.
+// A bill paid on 30 December or on 3 January is December's spending either way, but the Overview and the Report go by
+// the date money left the bank. spendingByMonth re-reads the same entries by the month of spending, for Insights only.
 import { db } from "../db.js";
 import { fail } from "../errors.js";
-import { below } from "../utils/tree.js";
+import { below, rootOf } from "../utils/tree.js";
 import { lastMonths, period } from "../utils/dates.js";
 import { label } from "../utils/labels.js";
 import { hasRole, need, seesAll, SUPER, WRITE } from "./accessService.js";
@@ -37,9 +38,128 @@ export const guessMonth = (date) => (date.getUTCDate() <= CUTOFF ? shift(monthOf
 /** The month whose spending a bill pays: what the person chose, else the guess. */
 export const billMonth = (t) => t.forMonth ?? guessMonth(t.date);
 /** Whether an entry pays a card bill: money out of an account that is not itself a card. */
-const isBill = (t) =>
+export const isBill = (t) =>
     t.direction === "out" && t.kind !== "interhouse" && !t.account.card &&
     (!!t.forMonth || BILL_CATEGORY.test(t.category ?? "") || BILL_NOTE.test(t.note ?? ""));
+
+// ---- is a bill's money already counted, as purchases on the card? ----
+
+const DAY = 86400e3;
+const CYCLE = 50; // a bill pays for purchases made at most this many days before it
+const HISTORY = 25; // the card's entries must begin this long before the bill, or its own month was never entered
+const ENOUGH = 0.5; // the purchases found must come to at least this share of the bill
+const ISSUERS = ["hdfc", "sbi", "icici", "axis", "kotak", "idfc", "rbl", "indusind", "yes", "amex", "american express", "citi", "hsbc", "federal", "baroda", "bob", "pnb", "canara", "union", "au", "idbi", "standard chartered", "scb", "dbs", "onecard", "karnataka", "south indian"];
+const issuersIn = (text) => ISSUERS.filter((w) => new RegExp(`\\b${w}\\b`, "i").test(text ?? ""));
+/** The entries worth checking with isBill. */
+const MAYBE_BILL = {
+    direction: "out",
+    account: { card: false },
+    OR: [
+        { forMonth: { not: null } },
+        { category: { contains: "card", mode: "insensitive" } },
+        { note: { contains: "card", mode: "insensitive" } },
+        { note: { contains: "cc ", mode: "insensitive" } },
+        { note: { endsWith: "cc", mode: "insensitive" } },
+    ],
+};
+
+/**
+ * For bills (entries with their account): Map(bill id -> the card account whose purchases it pays, or null when they are
+ * not in the app). `family` is every org of the family. The answer is the same whoever asks. A private card only covers
+ * its holder's own bills: nobody else can see its purchases. Each purchase pays for one bill only, the oldest first, so
+ * every bill since the card's first purchase is worked through in order, whichever ones were asked about.
+ */
+async function coveredBy(bills, family) {
+    const result = new Map(bills.map((t) => [t.id, null]));
+    const cards = bills.length ? await db.account.findMany({ where: { orgId: { in: family }, card: true } }) : [];
+    if (!cards.length) return result;
+    const found = await db.txn.findMany({
+        where: { accountId: { in: cards.map((c) => c.id) }, OR: [{ direction: "out", kind: { not: "transfer" } }, { direction: "in" }] },
+        select: { accountId: true, date: true, amount: true, direction: true },
+        orderBy: [{ date: "asc" }, { id: "asc" }],
+    });
+    const entries = found.map((e) => ({ ...e, date: +e.date, amount: Number(e.amount), left: Number(e.amount) })); // left: not yet paid by a bill
+    const purchases = entries.filter((e) => e.direction === "out");
+    if (!purchases.length) return result;
+    const start = new Map();
+    for (const e of purchases) if (!start.has(e.accountId)) start.set(e.accountId, e.date);
+    const every = (
+        await db.txn.findMany({
+            where: { AND: [MAYBE_BILL, { kind: { not: "interhouse" }, date: { gte: new Date(purchases[0].date) }, account: { orgId: { in: family } } }] },
+            include: { account: true },
+            orderBy: [{ date: "asc" }, { id: "asc" }],
+        })
+    ).filter(isBill);
+    for (const t of every) {
+        const paid = +t.date, amount = Number(t.amount);
+        let list = cards.filter((c) => c.sharing !== "private" || c.ownerId === t.account.ownerId);
+        // the card's own statement shows this very payment arriving
+        const received = list.filter((c) =>
+            entries.some((e) => e.accountId === c.id && e.direction === "in" && Math.abs(e.amount - amount) < 0.01 && Math.abs(e.date - paid) <= 5 * DAY),
+        );
+        const named = issuersIn(t.note);
+        if (received.length) list = received;
+        else if (named.length) {
+            // the bill names a bank: that bank's card, or one whose name does not say
+            const same = list.filter((c) => issuersIn(c.name).some((w) => named.includes(w)));
+            list = same.length ? same : list.filter((c) => !issuersIn(c.name).length);
+        }
+        const own = list.filter((c) => c.ownerId === t.account.ownerId);
+        if (own.length) list = own;
+        const unpaid = (c) => purchases.filter((e) => e.accountId === c.id && e.left > 0 && e.date <= paid && e.date >= paid - CYCLE * DAY);
+        const covering = list
+            .map((c) => ({ card: c, sum: unpaid(c).reduce((n, e) => n + e.left, 0) }))
+            .filter(({ card, sum }) => start.get(card.id) <= paid - HISTORY * DAY && sum >= amount * ENOUGH)
+            .sort((a, b) => Math.abs(a.sum - amount) - Math.abs(b.sum - amount));
+        const card = covering[0]?.card ?? null;
+        if (result.has(t.id)) result.set(t.id, card);
+        let rest = card ? amount : 0;
+        for (const e of card ? unpaid(card) : []) {
+            const n = Math.min(e.left, rest);
+            e.left -= n;
+            rest -= n;
+        }
+    }
+    return result;
+}
+
+const familyOf = (orgs, orgId) => below(orgs, rootOf(orgs, orgId).id);
+/** The same rule as usableAccount: whether this person may change entries on the account. */
+const mayEdit = (account, uid, roles) =>
+    hasRole(roles, account.orgId, WRITE) &&
+    (!account.ownerId || account.ownerId === uid || (account.sharing !== "private" && hasRole(roles, account.orgId, SUPER)));
+
+/**
+ * Records card bills the way they should count: a transfer when their purchases are in the app, else an expense.
+ * Only bills on accounts this person may change, and none whose type someone chose. `which` is a Prisma filter on the
+ * entries. Returns {covered, counted}: the bills looked at, each [{id, amount, date, card?, changed}].
+ */
+export async function settleBills(uid, { orgs, roles, orgId }, which) {
+    const family = familyOf(orgs, orgId);
+    const rows = await db.txn.findMany({
+        where: { AND: [which, { direction: "out", kind: { not: "interhouse" }, billFixed: false, account: { orgId: { in: family }, card: false, OR: visibleTo(uid) } }] },
+        include: { account: true },
+    });
+    const bills = rows.filter((t) => isBill(t) && mayEdit(t.account, uid, roles));
+    const cards = await coveredBy(bills, family);
+    const seen = (c) => (c.sharing !== "private" || c.ownerId === uid ? c.name : "a private card");
+    const out = { covered: [], counted: [] };
+    const change = { transfer: [], normal: [] };
+    for (const t of bills) {
+        const card = cards.get(t.id), kind = card ? "transfer" : "normal";
+        if (t.kind !== kind) change[kind].push(t.id);
+        out[card ? "covered" : "counted"].push({ id: t.id, amount: Number(t.amount), date: t.date.toISOString().slice(0, 10), changed: t.kind !== kind, ...(card ? { card: seen(card) } : {}) });
+    }
+    for (const [kind, ids] of Object.entries(change))
+        if (ids.length) await db.txn.updateMany({ where: { id: { in: ids }, billFixed: false }, data: { kind } });
+    return out;
+}
+
+/** After entries dated from..to were added to or removed from an account: the bills they can affect. */
+export const billsNear = (account, from, to) =>
+    account.card
+        ? { date: { gte: new Date(from), lte: new Date(+new Date(to) + CYCLE * DAY) } }
+        : { accountId: account.id, date: { gte: new Date(from), lte: new Date(to) } };
 
 /**
  * The six months ending at `month` for a set of orgs, as this user may see them, by the month of spending.
@@ -52,16 +172,6 @@ export async function spendingByMonth(ids, uid, month, all) {
     const from = period(shift(keys[0], -2))[0];
     const range = [from, period(shift(month, 2))[1]];
     const { where } = await totals(ids, uid, range, all);
-    const maybe = {
-        direction: "out",
-        account: { card: false },
-        OR: [
-            { forMonth: { not: null } },
-            { category: { contains: "card", mode: "insensitive" } },
-            { note: { contains: "card", mode: "insensitive" } },
-            { note: { contains: "cc ", mode: "insensitive" } },
-        ],
-    };
     const include = { account: { include: { owner: true } } };
     const visible = { orgId: { in: ids }, OR: visibleTo(uid) };
     const [rows, cardRows, counted, moved, cardAccounts] = await Promise.all([
@@ -71,10 +181,10 @@ export async function spendingByMonth(ids, uid, month, all) {
             _sum: { amount: true },
             where: { AND: [where, { direction: "out", account: { card: true } }] },
         }),
-        db.txn.findMany({ where: { AND: [where, maybe] }, include }),
+        db.txn.findMany({ where: { AND: [where, MAYBE_BILL] }, include }),
         // bills recorded as transfers: left out of every total, listed so nothing goes missing unnoticed
         db.txn.findMany({
-            where: { AND: [maybe, { kind: "transfer", account: visible, date: { gte: from, lt: range[1] } }] },
+            where: { AND: [MAYBE_BILL, { kind: "transfer", account: visible, date: { gte: from, lt: range[1] } }] },
             include,
         }),
         db.account.findMany({ where: { ...visible, card: true }, select: { name: true }, orderBy: { name: "asc" } }),
@@ -123,25 +233,19 @@ export async function spendingByMonth(ids, uid, month, all) {
 /** True if this user may see an entry line by line (the same rule as the Overview's list). */
 export const listable = (account, uid) => account.sharing === "shared" || account.ownerId === uid;
 
-/** The Credit cards view: spending by month, the bills behind it, and what looks wrong with them. */
+/** The Credit cards view: spending by month, and each bill with whether its purchases are already counted. */
 export async function getCards(uid, orgId, month) {
     const { orgs, roles } = await need(uid, orgId);
     const ids = below(orgs, orgId);
     const s = await spendingByMonth(ids, uid, month, seesAll(roles, orgId));
-    const now = s.months.at(-1);
+    const cards = await coveredBy(s.bills, familyOf(orgs, orgId));
     const shown = new Set(s.months.map((m) => m.month));
     const inView = s.bills.filter((t) => shown.has(billMonth(t)));
-    const forNow = inView.filter((t) => billMonth(t) === month);
-    const sum = (list) => round(list.reduce((n, t) => n + Number(t.amount), 0));
-    const asExpense = forNow.filter((t) => t.kind !== "transfer");
-    const asTransfer = forNow.filter((t) => t.kind === "transfer");
-    return {
-        months: s.months,
-        spend: [...(s.cardCategories.get(month) ?? [])].map(([name, amount]) => ({ name, amount: round(amount) })).sort((a, b) => b.amount - a.amount),
-        cardAccounts: s.cardAccounts,
-        bills: inView
-            .filter((t) => listable(t.account, uid))
-            .map((t) => ({
+    const bills = inView
+        .filter((t) => listable(t.account, uid))
+        .map((t) => {
+            const card = cards.get(t.id), counts = t.kind !== "transfer";
+            return {
                 id: t.id,
                 date: t.date.toISOString().slice(0, 10),
                 account: t.account.name,
@@ -150,28 +254,40 @@ export async function getCards(uid, orgId, month) {
                 amount: Number(t.amount),
                 month: billMonth(t),
                 guess: guessMonth(t.date),
-                counts: t.kind !== "transfer", // recorded as an expense, not as a transfer
-                canEdit:
-                    hasRole(roles, t.account.orgId, WRITE) &&
-                    (!t.account.ownerId || t.account.ownerId === uid || hasRole(roles, t.account.orgId, SUPER)),
-            })),
-        unlisted: inView.filter((t) => !listable(t.account, uid)).length, // in the figures, but on summary-only accounts
-        // the bill counts as an expense and so do purchases on a card: maybe the same money twice
-        twice: now.purchases > 0 && asExpense.length > 0 ? { purchases: now.purchases, bills: sum(asExpense) } : null,
-        // the bill is a transfer and no purchases are entered: this spending is in no total at all
-        missing: now.purchases === 0 && asTransfer.length > 0 ? sum(asTransfer) : 0,
+                counts, // recorded as an expense, not as a transfer
+                card: card ? (card.sharing !== "private" || card.ownerId === uid ? card.name : "a private card") : null, // where its purchases are
+                fixed: t.billFixed, // a person chose
+                wrong: !t.billFixed && counts === !!card, // recorded before the app sorted these out
+                canEdit: mayEdit(t.account, uid, roles),
+            };
+        });
+    return {
+        months: s.months,
+        spend: [...(s.cardCategories.get(month) ?? [])].map(([name, amount]) => ({ name, amount: round(amount) })).sort((a, b) => b.amount - a.amount),
+        cardAccounts: s.cardAccounts,
+        bills,
+        unlisted: inView.length - bills.length, // in the figures, but on summary-only accounts
     };
 }
 
+/** Corrects the bills on this screen that were recorded before the app sorted them out by itself. */
+export async function settleShown(uid, orgId, month) {
+    const { orgs, roles } = await need(uid, orgId, WRITE);
+    const { bills } = await getCards(uid, orgId, month);
+    const ids = bills.filter((b) => b.wrong && b.canEdit).map((b) => b.id);
+    if (ids.length) await settleBills(uid, { orgs, roles, orgId }, { id: { in: ids } });
+    return { ok: true, changed: ids.length };
+}
+
 /**
- * Corrects a card bill. `month` ("2026-12") is the spending it pays, null goes back to the guess; `counts` says
- * whether it is an expense (true) or a transfer (false: the purchases are entered on the card). Needs the same
- * permission as editing the entry.
+ * Corrects one card bill. `month` ("2026-12") is the spending it pays, null goes back to the guess; `counts` says
+ * whether it is an expense (true) or not counted (false), null lets the app decide again. Needs the same permission as
+ * editing the entry.
  */
 export async function setBill(uid, id, body = {}) {
     const entry = await db.txn.findUnique({ where: { id }, include: { account: true } });
     if (!entry) fail(404, "Entry not found");
-    await usableAccount(uid, entry.accountId);
+    const access = await usableAccount(uid, entry.accountId);
     if (!isBill(entry)) fail(400, "That entry is not a credit card bill");
     const data = {};
     if (body.month !== undefined) {
@@ -182,8 +298,10 @@ export async function setBill(uid, id, body = {}) {
         }
         data.forMonth = body.month;
     }
-    if (body.counts !== undefined) data.kind = body.counts ? "normal" : "transfer";
+    if (body.counts === null) data.billFixed = false;
+    else if (body.counts !== undefined) Object.assign(data, { kind: body.counts ? "normal" : "transfer", billFixed: true });
     if (!Object.keys(data).length) fail(400, "Nothing to change");
     await db.txn.update({ where: { id }, data });
+    if (body.counts === null) await settleBills(uid, access, { id });
     return { ok: true };
 }

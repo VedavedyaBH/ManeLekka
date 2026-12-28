@@ -223,8 +223,13 @@ export default function Guide({ ws }) {
                     <li>
                         To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card
                         statement (HDFC, SBI, ICICI, Axis, Kotak, IDFC FIRST, Bank of Baroda, PNB, Canara and most other Indian banks). It is read on your device; the file and its
-                        password are never uploaded. Check the list, untick what you don't want, and add the rest. Paying the card
-                        bill is marked as a transfer so it isn't counted twice, and entries already in the account are skipped.
+                        password are never uploaded. Check the list, untick what you don't want, and add the rest. Entries
+                        already in the account are skipped. <Ui>Sort categories with AI</Ui> can suggest the categories; you still
+                        check them before anything is saved.
+                        Import your bank's statement and your card's, in any order: the purchases are counted, and the card bill that
+                        pays for them is not. With only the bank statement, the bill itself is counted.
+                    </li>
+                    <li>
                         Imported entries carry an <Ui>Imported</Ui> tag. If a statement was read wrongly, choose{" "}
                         <Ui>Undo this import</Ui> right away, or open any of its entries later and choose <Ui>Delete whole import</Ui>.
                     </li>
@@ -244,8 +249,8 @@ export default function Guide({ ws }) {
                         <Ui>Insights</Ui> has two parts. <Ui>Monthly summary</Ui> (Super Owners and house owners) is a short AI
                         write-up of where the money went, what changed and what is worth trying. It also comes with your
                         monthly statement email, and you can rewrite each month's once. <Ui>Credit cards</Ui> shows card spending by
-                        the month it belongs to: a bill paid by the 15th counts for the month before, and you can correct that per
-                        bill. Your totals elsewhere still go by the payment date.
+                        the month it belongs to: a bill paid by the 15th counts for the month before. The menu next to a bill
+                        corrects its month, or whether it counts. Your totals elsewhere still go by the payment date.
                     </li>
                     <li>
                         <Ui>Report</Ui> is a statement for the month and the calendar quarter, category by category.

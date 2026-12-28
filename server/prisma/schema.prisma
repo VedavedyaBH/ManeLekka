@@ -135,6 +135,8 @@ model Txn {
   // a credit card bill: the month whose spending it pays ("2026-12"), when the person corrected the app's guess
   // (cardService.billMonth). Only the Credit cards view and the summary use it; totals always go by `date`.
   forMonth     String?
+  // a card bill whose type (expense or transfer) a person chose: the app no longer decides it from the card's purchases
+  billFixed    Boolean      @default(false)
   // set when the entry came from a statement import; removing the import removes its entries
   importId     String?      @db.Uuid
   import       ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
@@ -282,4 +284,7 @@ model AiUse {
   runs   Int     @default(0)
   billed Int     @default(0)
   cost   Decimal @default(0) @db.Decimal(12, 6)
+  // statement imports sorted into categories, and what those cost (billed and cost above are the summaries)
+  sorts    Int     @default(0)
+  sortCost Decimal @default(0) @db.Decimal(12, 6)
 }

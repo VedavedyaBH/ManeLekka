@@ -1,9 +1,11 @@
 // Import a statement: the person picks a PDF (bank passbook or credit card statement). It is read on this
 // device (statement/pdf.js and statement/parse.js); neither the file nor its password is uploaded. Every
-// entry found is listed for review, and only the ticked ones are sent, to POST /txns/import.
-import { useState } from "react";
+// entry found is listed for review, and only the ticked ones are sent, to POST /txns/import. "Sort with AI" is optional
+// and sends the descriptions and amounts (POST /orgs/:id/sort) to suggest categories.
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
 import { PasswordField } from "./Form.jsx";
-import { money, moneyIn, day } from "../format.js";
+import { credit, money, moneyIn, day, usedSoFar } from "../format.js";
 import { firstRule } from "../statement/rules.js";
 import { guessCategory } from "../quickAdd.js";
 
@@ -12,6 +14,8 @@ const TYPES = [
     ["in", "Income"],
     ["transfer", "Transfer"],
 ];
+const BILL = "Credit card bill"; // the built-in category
+const NEW_CARD = "new-card"; // "Add to account": make a card account for this statement
 // words in an account's name that point to the bank a statement came from
 const BANK_WORDS = {
     "HDFC Bank": ["hdfc"], "State Bank of India": ["sbi", "state bank"], "ICICI Bank": ["icici"], "Karnataka Bank": ["karnataka", "kbl"],
@@ -36,18 +40,27 @@ export default function ImportStatement({ ws, close }) {
     const [rows, setRows] = useState([]);
     const [accountId, setAccountId] = useState("");
     const [result, setResult] = useState(null);
+    const [ai, setAi] = useState(null); // {ready, cost}: cost only for app admins
+    const [sorting, setSorting] = useState(false);
+    const [sorted, setSorted] = useState(null); // {done, left, used}
 
     const names = (dir) => data.categories[dir];
     const guess = (text, dir) => guessCategory(text, names(dir), dir) ?? (names(dir).includes("Other") ? "Other" : names(dir)[0]);
-    const dirOf = (r) => (r.type === "transfer" ? r.direction : r.type);
+    const dirOf = (r) => (r.type === "transfer" ? r.direction : r.type === "bill" ? "out" : r.type);
     const incomeBlocked = (r) => r.type === "in" && !data.canIncome;
 
     function pickAccount(st) {
         const words = (BANK_WORDS[st.bank] ?? []).concat(st.kind === "card" ? ["card"] : []);
         const score = (a) => words.filter((w) => a.name.toLowerCase().includes(w)).length;
-        const best = [...usable].sort((a, b) => score(b) - score(a))[0];
+        // a card's statement belongs on a card account, a bank's on a bank account
+        const right = usable.filter((a) => !!a.card === (st.kind === "card"));
+        const best = [...right].sort((a, b) => score(b) - score(a))[0];
         if (best && score(best)) return best.id;
-        return usable.find((a) => a.id === localStorage.lastAccount)?.id ?? usable[0]?.id ?? "";
+        if (st.kind === "card") {
+            const named = usable.find((a) => a.name.toLowerCase().includes("card") && score(a) > 1); // not marked as a card yet
+            return named?.id ?? NEW_CARD;
+        }
+        return right.find((a) => a.id === localStorage.lastAccount)?.id ?? right[0]?.id ?? usable.find((a) => a.id === localStorage.lastAccount)?.id ?? usable[0]?.id ?? "";
     }
 
     async function read(f, password) {
@@ -71,6 +84,7 @@ export default function ImportStatement({ ws, close }) {
                 throw new Error("No entries found in this file. It may be a scanned image, or a layout this reader doesn't know yet.");
             setFound({ kind: st.kind, bank: st.bank, closing: st.closing });
             setUseClosing(true);
+            setSorted(null);
             const acc = pickAccount(st);
             setRows(st.rows.map((r, id) => ({ ...r, id, ...decide(r, acc) })));
             setAccountId(acc);
@@ -89,28 +103,72 @@ export default function ImportStatement({ ws, close }) {
         const list = [...(data.rules || []).filter((x) => x.accountId === acc), ...(data.rules || []).filter((x) => !x.accountId)];
         const rule = firstRule(list, { texts: [r.original, r.description], amount: r.amount, direction: r.direction });
         const usableRule = rule && names(r.direction).includes(rule.category) ? rule : null;
-        const type = usableRule ? (usableRule.kind === "transfer" ? "transfer" : r.direction) : r.transfer ? "transfer" : r.direction;
+        const type = usableRule ? (usableRule.kind === "transfer" ? "transfer" : r.direction) : r.bill ? "bill" : r.transfer ? "transfer" : r.direction;
         return {
             type,
             ruled: !!usableRule,
             pick: !(type === "in" && !data.canIncome),
-            category: usableRule ? usableRule.category : guess(`${r.description} ${r.original}`, r.direction),
+            category: usableRule ? usableRule.category : type === "bill" && names("out").includes(BILL) ? BILL : guess(`${r.description} ${r.original}`, r.direction),
         };
     }
     // another account can have its own rules: rows not changed by hand are decided again
     const chooseAccount = (acc) => {
         setAccountId(acc);
-        setRows((list) => list.map((r) => (r.touched ? r : { ...r, ...decide(r, acc) })));
+        setRows((list) => list.map((r) => {
+            if (r.touched) return r;
+            const d = decide(r, acc);
+            const next = { ...r, ...d, pick: r.pick && d.pick };
+            return r.ai && !next.ruled ? { ...next, category: r.category } : { ...next, ai: false }; // keep what the AI chose
+        }));
     };
+
+    // ---- Sort with AI: only rows no rule or person has decided ----
+    const toSort = (list) => list.filter((r) => r.pick && !r.ruled && !r.touched && !r.ai && (r.type === "out" || r.type === "in"));
+    const waiting = toSort(rows);
+    const different = new Set(waiting.map((r) => `${r.type}|${r.description}|${r.original}`.toLowerCase())).size;
+    useEffect(() => {
+        if (!found || !different || sorting) return;
+        let live = true;
+        const t = setTimeout(() => api(`/orgs/${ws.sel}/sort?count=${different}`).then((x) => live && setAi(x)).catch(() => {}), 300);
+        return () => ((live = false), clearTimeout(t));
+    }, [found, different, sorting]);
+
+    async function sortWithAi() {
+        const batch = waiting;
+        setSorting(true);
+        setError("");
+        try {
+            const reply = await api(`/orgs/${ws.sel}/sort`, {
+                rows: batch.map((r) => ({ direction: r.type, amount: r.amount, text: r.description, original: r.original })),
+            });
+            const answer = new Map(batch.map((r, i) => [r.id, reply.categories[i]]));
+            setRows((list) =>
+                list.map((r) => {
+                    if (!answer.has(r.id) || r.touched || r.ruled) return r; // changed by hand while it was working
+                    const c = answer.get(r.id);
+                    return c && names(dirOf(r)).includes(c) ? { ...r, category: c, ai: true } : { ...r, unsorted: true };
+                }),
+            );
+            const done = reply.categories.filter(Boolean).length;
+            setSorted({ done, left: batch.length - done, used: reply.used ?? null });
+            if (ai?.cost) api(`/orgs/${ws.sel}/sort?count=0`).then(setAi).catch(() => {});
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setSorting(false);
+        }
+    }
 
     const edit = (id, patch) =>
         setRows((list) =>
             list.map((r) => {
                 if (r.id !== id) return r;
-                const next = { ...r, ...patch, touched: true };
+                const next = { ...r, ...patch, touched: r.touched || "category" in patch || "type" in patch };
+                if (patch.category) next.ai = next.unsorted = false;
                 if (patch.type) {
-                    if (patch.type !== "transfer") next.direction = patch.type;
-                    if (!names(dirOf(next)).includes(next.category)) next.category = guess(`${next.description} ${next.original}`, dirOf(next));
+                    if (patch.type !== "transfer") next.direction = dirOf(next);
+                    if (patch.type === "bill" && names("out").includes(BILL)) next.category = BILL;
+                    else if (!names(dirOf(next)).includes(next.category)) next.category = guess(`${next.description} ${next.original}`, dirOf(next));
                     if (incomeBlocked(next)) next.pick = false;
                 }
                 return next;
@@ -119,6 +177,7 @@ export default function ImportStatement({ ws, close }) {
 
     const chosen = rows.filter((r) => r.pick);
     const target = usable.find((a) => a.id === accountId);
+    const newCardName = `${found?.bank ?? "My"} credit card`;
 
     // amounts read from the statement are in the account's own currency
     const amt = (n) => (target?.currency && target.currency !== data.currency ? moneyIn(n, target.currency) : money(n));
@@ -129,20 +188,29 @@ export default function ImportStatement({ ws, close }) {
         setBusy(true);
         setError("");
         try {
+            let into = accountId;
+            if (into === NEW_CARD) {
+                const before = new Set(data.accounts.map((a) => a.id));
+                await api(`/orgs/${ws.sel}/accounts`, { name: newCardName, sharing: "shared", owner: "me", type: "card" });
+                const fresh = await api(`/orgs/${ws.sel}?month=${ws.month}`);
+                into = fresh.accounts.find((a) => !before.has(a.id) && a.card && a.name === newCardName)?.id;
+                if (!into) throw new Error("The card account could not be added. Add it in Settings, then try again.");
+                setAccountId(into); // a second try after an error must not add another
+            }
             const reply = await send("/txns/import", {
-                accountId,
+                accountId: into,
                 source: `${found.bank ?? "Bank"} ${found.kind === "card" ? "credit card statement" : "account statement"}`,
                 closing: closing && useClosing ? closing : undefined,
                 rows: chosen.map((r) => ({
                     date: r.date,
                     amount: r.amount,
                     direction: dirOf(r),
-                    kind: r.type === "transfer" ? "transfer" : "normal",
+                    kind: r.type === "transfer" || r.type === "bill" ? "transfer" : "normal", // the server decides whether a bill counts
                     category: r.category,
                     note: r.description,
                 })),
             });
-            localStorage.lastAccount = accountId;
+            if (found.kind !== "card") localStorage.lastAccount = into;
             setResult(reply);
         } catch (e) {
             setError(e.message);
@@ -179,6 +247,7 @@ export default function ImportStatement({ ws, close }) {
                                 : " The entries recorded already added up to it."}
                         </p>
                     )}
+                    {result.undone === undefined && <BillsNote bills={result.bills} />}
                     <div className="form-actions">
                         <button onClick={close}>Done</button>
                         <button className="ghost" onClick={restart}>
@@ -278,6 +347,7 @@ export default function ImportStatement({ ws, close }) {
                     <label className="import-account">
                         <span>Add to account</span>
                         <select value={accountId} onChange={(e) => chooseAccount(e.target.value)}>
+                            {found.kind === "card" && <option value={NEW_CARD}>New card account: {newCardName}</option>}
                             {usable.map((a) => (
                                 <option key={a.id} value={a.id}>
                                     {a.name} ({a.owner}{a.currency && a.currency !== data.currency ? `, ${a.currency}` : ""})
@@ -285,6 +355,38 @@ export default function ImportStatement({ ws, close }) {
                             ))}
                         </select>
                     </label>
+                    {accountId === NEW_CARD && (
+                        <p className="dim">A credit card account called "{newCardName}" is added for these purchases. You can rename it in Settings.</p>
+                    )}
+                    {found.kind === "card" && target && !target.card && (
+                        <p className="insight-warn">
+                            {target.name} is not set up as a credit card, so the bill you pay for it would be counted as well as these purchases.
+                            Choose a card account, or change its type to Credit card in Settings first.
+                        </p>
+                    )}
+                    {ai?.ready && (waiting.length > 0 || sorted) && (
+                        <div className="import-ai">
+                            {waiting.length > 0 && !sorted && (
+                                <>
+                                    <button className="ghost" type="button" disabled={sorting || busy} onClick={sortWithAi}>
+                                        {sorting ? "Sorting..." : "Sort categories with AI"}
+                                    </button>
+                                    <small>
+                                        {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
+                                        Sends the descriptions and amounts of {waiting.length} {waiting.length === 1 ? "entry" : "entries"} to Anthropic's Claude, without
+                                        long numbers or UPI addresses. A description can still name a person. Your rules and changes are kept.
+                                    </small>
+                                </>
+                            )}
+                            {sorted && (
+                                <p role="status">
+                                    Sorted {sorted.done} {sorted.done === 1 ? "entry" : "entries"}.
+                                    {sorted.left > 0 && ` ${sorted.left} did not say what ${sorted.left === 1 ? "it was" : "they were"} for, so check ${sorted.left === 1 ? "its category" : "their categories"}.`}
+                                    {sorted.used != null && ai.cost && <small> That used {credit(sorted.used, ai.cost)}. Used so far: {usedSoFar(ai.cost)}.</small>}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     {target?.currency && target.currency !== data.currency && (
                         <p className="dim">
                             This account is in {target.currency}: the amounts below are read as {target.currency}, and each
@@ -341,6 +443,8 @@ export default function ImportStatement({ ws, close }) {
                                                     onChange={(e) => edit(r.id, { description: e.target.value })}
                                                 />
                                                 {!r.sure && <span className="badge warn">Check</span>}
+                                                {r.sure && r.unsorted && <span className="badge warn" title="The description does not say what this was for">Check</span>}
+                                                {r.ai && <span className="badge rule" title="Category suggested by AI">AI</span>}
                                                 {r.ruled && <span className="badge rule" title="Category set by one of your rules">Rule</span>}
                                             </span>
                                             {r.original && r.original !== r.description && (
@@ -361,9 +465,10 @@ export default function ImportStatement({ ws, close }) {
                                                         {label}
                                                     </option>
                                                 ))}
+                                                {found.kind === "bank" && r.direction === "out" && <option value="bill">Card bill</option>}
                                             </select>
                                         </td>
-                                        <td className={"amt " + r.type}>{amt(r.amount)}</td>
+                                        <td className={"amt " + (r.type === "bill" ? "transfer" : r.type)}>{amt(r.amount)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -372,7 +477,9 @@ export default function ImportStatement({ ws, close }) {
                     <p className="dim import-sum">
                         {chosen.length} selected: {amt(sum("out"))} expenses
                         {data.canIncome && `, ${amt(sum("in"))} income`}
-                        {sum("transfer") > 0 && `, ${amt(sum("transfer"))} in transfers`}. Transfers, such as paying the card bill, are saved but left out of totals.
+                        {sum("transfer") > 0 && `, ${amt(sum("transfer"))} in transfers`}
+                        {sum("bill") > 0 && `, ${amt(sum("bill"))} in card bills`}. Transfers are saved but left out of totals.
+                        {sum("bill") > 0 && " A card bill is counted only if the purchases it pays for are not in the app, so nothing counts twice."}
                     </p>
                     <span className="error">{error}</span>
                     <div className="form-actions">
@@ -389,5 +496,25 @@ export default function ImportStatement({ ws, close }) {
                 </>
             )}
         </section>
+    );
+}
+
+/** What happened to the card bills this import touched. */
+function BillsNote({ bills }) {
+    if (!bills) return null;
+    const list = (rows) => (rows.length <= 3 ? rows.map((b) => `${money(b.amount)} on ${day(b.date)}`).join(", ") : `${rows.length} bills, ${money(rows.reduce((n, b) => n + b.amount, 0))}`);
+    const cards = [...new Set(bills.covered.map((b) => b.card))].join(", ");
+    return (
+        <>
+            {bills.covered.length > 0 && (
+                <p>Card {bills.covered.length === 1 ? "bill" : "bills"} not counted again, because the purchases are on {cards}: {list(bills.covered)}.</p>
+            )}
+            {bills.counted.length > 0 && (
+                <p>
+                    Card {bills.counted.length === 1 ? "bill" : "bills"} counted as an expense for now: {list(bills.counted)}. If you import that card's
+                    statement, its purchases are counted instead.
+                </p>
+            )}
+        </>
     );
 }

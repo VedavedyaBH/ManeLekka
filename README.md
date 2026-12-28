@@ -9,7 +9,7 @@
 - **Income and expenses** per bank account, with categories, monthly totals, a six-month trend and spending by category.
 - **Quick add:** type "Spent 300 on groceries" or "2k petrol yesterday" and check the filled-in entry before saving.
 - **Reports:** a printable statement for the month and the quarter.
-- **Insights:** an AI summary of the month with recommendations, in the app and in the monthly statement email, and credit card spending by the month it belongs to, whenever the bill was paid.
+- **Insights:** an AI summary of the month with recommendations, in the app and in the monthly statement email, and credit card spending by the month it belongs to, whenever the bill was paid. Import both the bank and the card statement and nothing is counted twice.
 - **Sharing:** let a house owner view another house, or share totals with another family.
 - **Passwords:** change your password, reset it with an emailed code, or with a one-time code from the Super Owner.
 - **Works on phones:** install it from the browser like an app.

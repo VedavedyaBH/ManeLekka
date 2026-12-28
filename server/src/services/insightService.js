@@ -5,14 +5,14 @@
 // statement email. Everyone may ask for one rewrite of a month's summary; app admins (ADMIN_EMAILS) for any number.
 import { db } from "../db.js";
 import { fail } from "../errors.js";
-import { config } from "../config.js";
 import { below, rootOf } from "../utils/tree.js";
 import { lastMonths, period } from "../utils/dates.js";
 import { need, seesAll, ADMIN } from "./accessService.js";
-import { aiReady, writeSummary, FIRST_ESTIMATE } from "./aiService.js";
+import { aiReady, writeSummary } from "./aiService.js";
 import { spendingByMonth, billMonth } from "./cardService.js";
-import { rateOn } from "./fxService.js";
+import { creditUse, spendOne, thisMonth } from "./creditService.js";
 import { visibleTo } from "./reportService.js";
+import { scrub } from "../utils/scrub.js";
 import { isAppAdmin } from "./inviteService.js";
 
 const REWRITES = 1; // per person, house and month
@@ -20,19 +20,25 @@ const MONTHS_BACK = 12; // how far back a summary can be written
 const BUSY = 3 * 60e3; // a summary being written blocks another request for this long at most
 
 const round = (n) => Math.round(n * 100) / 100;
-const thisMonth = () => new Date().toISOString().slice(0, 7);
 
-/** Categories of the month against their usual level: [{name, amount, typical, change}], the biggest amount first. */
+/**
+ * Categories of the month against their usual level: [{name, amount, typical, change, seen}], the biggest amount first.
+ * `typical` is the average of the earlier months that have an entry in the category. A month without one is unknown (the
+ * entry may be missing), never zero. With fewer than two such months there is nothing to call usual, and a category
+ * with no entry this month is not compared either. `seen` lists the earlier months: [{month, amount or null}].
+ */
 function compare(categories, months) {
     const now = months.at(-1).month;
     const before = months.slice(0, -1).filter((m) => m.spent > 0).map((m) => m.month);
     const names = new Set([now, ...before].flatMap((m) => [...(categories.get(m)?.keys() ?? [])]));
-    const at = (m, name) => categories.get(m)?.get(name) ?? 0;
+    const at = (m, name) => round(categories.get(m)?.get(name) ?? 0);
     return [...names]
         .map((name) => {
-            const amount = round(at(now, name));
-            const typical = before.length ? round(before.reduce((s, m) => s + at(m, name), 0) / before.length) : null;
-            return { name, amount, typical, change: typical == null ? null : round(amount - typical) };
+            const amount = at(now, name);
+            const seen = before.map((m) => ({ month: m, amount: at(m, name) > 0 ? at(m, name) : null }));
+            const known = seen.filter((x) => x.amount != null);
+            const typical = known.length >= 2 ? round(known.reduce((n, x) => n + x.amount, 0) / known.length) : null;
+            return { name, amount, typical, change: typical == null || !(amount > 0) ? null : round(amount - typical), seen };
         })
         .filter((c) => c.amount > 0 || c.typical > 0)
         .sort((a, b) => b.amount - a.amount);
@@ -75,15 +81,20 @@ async function factsFor(uid, month, { s, all, ids, currency, categories }) {
             expenses_by_payment_date: m.paid,
             credit_card_spending: m.card,
         })),
-        categories: categories.slice(0, 25),
+        categories: categories.slice(0, 25).map((c) => ({
+            name: c.name,
+            amount: c.amount > 0 ? c.amount : null,
+            typical: c.typical,
+            change: c.change,
+            earlier_months: Object.fromEntries(c.seen.map((x) => [x.month, x.amount])),
+        })),
         notable_entries: top
             .filter((t) => !bills.has(t.id))
             .slice(0, 15)
             .map((t) => ({
                 date: t.date.toISOString().slice(0, 10),
                 category: t.category,
-                // no account, card, phone or reference numbers, and no UPI or email addresses
-                description: t.note?.replace(/\S+@\S+/g, "").replace(/[\dxX*]*\d{4,}/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || null,
+                description: scrub(t.note),
                 amount: Number(t.amount),
             })),
     };
@@ -133,39 +144,9 @@ export async function getInsight(uid, orgId, month) {
         movers: f.categories
             .filter((c) => c.change != null && Math.abs(c.change) >= 1)
             .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
-            .slice(0, 6),
+            .slice(0, 6)
+            .map(({ seen, ...c }) => ({ ...c, months: seen.filter((x) => x.amount != null).length })),
     };
-}
-
-/**
- * What the AI has cost, for app admins, in US dollars (as Claude bills it): what the next summary will probably cost
- * (the average so far), this calendar month's and the all-time total for the whole app, emails and other people's
- * summaries included. `rate` turns dollars into the family's currency, or is null when no rate is to be had.
- */
-async function creditUse(currency) {
-    const [rows, rate] = await Promise.all([db.aiUse.findMany(), rateOn("USD", currency, new Date()).catch(() => null)]);
-    const total = rows.reduce((s, r) => s + Number(r.cost), 0);
-    const billed = rows.reduce((s, r) => s + r.billed, 0);
-    const now = rows.find((r) => r.month === thisMonth());
-    return {
-        estimate: billed ? total / billed : FIRST_ESTIMATE,
-        month: { cost: Number(now?.cost ?? 0), count: now?.billed ?? 0 },
-        total: { cost: total, count: billed },
-        currency,
-        rate,
-    };
-}
-
-/** Counts one AI call against the app's monthly limit, or refuses. */
-async function spendOne() {
-    const month = thisMonth();
-    await db.aiUse.createMany({ data: [{ month }], skipDuplicates: true });
-    const { count } = await db.aiUse.updateMany({
-        where: { month, runs: { lt: config.aiMonthlyLimit } },
-        data: { runs: { increment: 1 } },
-    });
-    if (!count) fail(429, "The app has written all the summaries it can this month. Try again next month.");
-    return month;
 }
 
 /** Writes the month's summary, or a new version of it. A failed attempt does not use up the rewrite. */

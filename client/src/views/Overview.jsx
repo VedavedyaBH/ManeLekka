@@ -114,6 +114,10 @@ function Tiles({ data, ws }) {
     );
 }
 
+/** Said when a card bill was just added whose purchases are already in the app. */
+const coveredNote = (card) =>
+    `This card bill's purchases are already on ${card}, so it is saved as a transfer and not counted again. You can change that in Insights, Credit cards.`;
+
 /** Form for a new income or expense. `kind` is 'in' or 'out'. */
 function AddEntry({ ws, kind, close }) {
     const { data, others, send, sel } = ws;
@@ -130,8 +134,9 @@ function AddEntry({ ws, kind, close }) {
                     action="Save"
                     onCancel={close}
                     onSubmit={async (v) => {
-                        await send("/txns", { ...v, direction: kind });
+                        const reply = await send("/txns", { ...v, direction: kind });
                         close();
+                        if (reply.covered) window.alert(coveredNote(reply.covered));
                     }}
                     fields={[
                         [
@@ -341,7 +346,7 @@ function QuickAdd({ ws }) {
         );
     };
     const save = (id) => async (v) => {
-        await send("/txns", {
+        const reply = await send("/txns", {
             accountId: v.accountId,
             date: v.date,
             amount: v.amount,
@@ -358,7 +363,7 @@ function QuickAdd({ ws }) {
         finish(id, `Saved: ${what}${v.note ? `, "${v.note}"` : ""}.`, {
             id: Date.now(),
             from: "bot",
-            text: "Saved. Anything else?",
+            text: reply.covered ? coveredNote(reply.covered) : "Saved. Anything else?",
         });
     };
     const examples = data.canIncome
