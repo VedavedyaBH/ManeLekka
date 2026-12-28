@@ -1,9 +1,13 @@
 // The page visitors see before signing in: what ManeLekka does, short clips of it in use
 // (each shown on a desktop browser and a phone), and a form to request an invite.
-// Clips live in public/media as <name>-desktop.mp4 and <name>-phone.mp4, recorded from the real app.
+// Clips live in public/media as <name>-desktop.mp4 and <name>-phone.mp4, stills as <name>-desktop.webp and
+// <name>-phone.webp, all taken from the real app with made-up data.
+// Look: full-width tiles that alternate light and dark, one blue for everything clickable (landing.css).
 import { useEffect, useRef, useState } from "react";
 import Form from "../components/Form.jsx";
 import { api } from "../api.js";
+
+const STILLS = ["import", "smart", "balance"]; // sections shown with a picture instead of a clip
 
 const HERO = "quick-add";
 
@@ -32,7 +36,7 @@ const BLOCKS = [
     },
 ];
 
-// Shown as text cards, without clips, to keep the page light.
+// Shown as two cards, without pictures.
 const MORE = [
     {
         id: "houses",
@@ -58,7 +62,6 @@ const MORE = [
     },
 ];
 
-// Statement import gets a card of its own above the two-card deck (the deck is built for two).
 const IMPORT = {
     id: "import",
     pill: "Bank statements",
@@ -97,8 +100,15 @@ const BALANCE = {
     ],
 };
 
-// Open sections (no card): heading and text beside the points, on alternate sides (lp-flip).
-const WIDE = [IMPORT, SMART, BALANCE];
+// The full-width tiles, top to bottom, with their background. The change of colour divides them.
+const TILES = [
+    [BLOCKS[0], "dark"],
+    [IMPORT, "parchment"],
+    [SMART, "dark"],
+    [BALANCE, "light"],
+];
+const PRIVACY = BLOCKS[1]; // after the cards
+const LINKS = [...TILES.map(([b]) => b), ...MORE, PRIVACY];
 
 const NUMBERS = [
     ["4", "roles, from Super Owner to viewer"],
@@ -122,23 +132,53 @@ function Clip({ src, poster, label }) {
     return <video ref={ref} src={src} poster={poster} muted loop playsInline preload="metadata" aria-label={label} />;
 }
 
-/** The desktop clip in a browser window, with the phone clip overlapping its corner. */
+/** One screen of the app: a clip, or a picture for the sections without one. */
+function Screen({ file, label }) {
+    if (STILLS.some((s) => file.startsWith(s))) return <img src={`/media/${file}.webp`} alt={label} loading="lazy" />;
+    return <Clip src={`/media/${file}.mp4`} poster={`/media/${file}.jpg`} label={label} />;
+}
+
+/** The app on a computer, with the phone overlapping its corner. */
 function Showcase({ name, title }) {
     return (
         <div className="lp-show lp-reveal lp-reveal-show">
-            <div className="lp-browser">
-                <div className="lp-browser-bar">
-                    <i />
-                    <i />
-                    <i />
-                    <span>manelekka</span>
-                </div>
-                <Clip src={`/media/${name}-desktop.mp4`} poster={`/media/${name}-desktop.jpg`} label={`${title}, on a computer`} />
+            <div className="lp-screen">
+                <Screen file={`${name}-desktop`} label={`${title}, on a computer`} />
             </div>
             <div className="lp-phone">
-                <Clip src={`/media/${name}-phone.mp4`} poster={`/media/${name}-phone.jpg`} label={`${title}, on a phone`} />
+                <Screen file={`${name}-phone`} label={`${title}, on a phone`} />
             </div>
         </div>
+    );
+}
+
+/** A full-width section: headline, one line, the product, then what it does. tone: light | parchment | dark. */
+function Tile({ b, tone }) {
+    return (
+        <section id={b.id} className={`lp-tile lp-${tone}`}>
+            <div className="lp-wrap">
+                <h2 className="lp-reveal">{b.title}</h2>
+                <p className="lp-lead lp-reveal lp-d1">{b.text}</p>
+                <Showcase name={b.id} title={b.title} />
+                <ul className={`lp-points lp-reveal lp-n${b.points.length}`}>
+                    {b.points.map(([h, t]) => (
+                        <li key={h}>
+                            <b>{h}</b>
+                            <span>{t}</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </section>
+    );
+}
+
+/** The house from the app's icon, in the colour of the text around it. */
+function Mark() {
+    return (
+        <svg viewBox="8 8 48 48" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 31 32 12l22 19M17 30v22h30V30" />
+        </svg>
     );
 }
 
@@ -196,17 +236,20 @@ function useReveal(root) {
 function useDeck(grid) {
     useEffect(() => {
         const el = grid.current;
-        const phone = matchMedia("(max-width: 820px)");
+        const phone = matchMedia("(max-width: 833px)");
         const still = matchMedia("(prefers-reduced-motion: reduce)");
         const PEEK = 14; // px of the first card left showing above the second
         let frame = 0;
         const measure = () => {
-            // read the spread-out distance between the two cards (no frame passes, so nothing animates)
+            // read the spread-out distance between the two cards
             const stacked = el.classList.contains("deck");
             el.classList.remove("deck");
             const [first, second] = el.children;
+            second.style.transition = "none"; // or the distance is read halfway through the slide
             el.style.setProperty("--lift", `${second.offsetTop - first.offsetTop - PEEK}px`);
             if (stacked) el.classList.add("deck");
+            void second.offsetTop;
+            second.style.transition = "";
         };
         const update = () => {
             frame = 0;
@@ -237,33 +280,51 @@ export default function Landing({ onSignIn }) {
     const [sent, setSent] = useState("");
     const root = useRef(null);
     useReveal(root);
+    const [menu, setMenu] = useState(false); // the links on small screens
     const deck = useRef(null);
     useDeck(deck);
     return (
         <div className="lp" ref={root}>
-            <header className="lp-nav">
-                <div className="lp-wrap lp-nav-in">
-                    <a className="lp-logo" href="#top">
-                        <img src="/favicon.svg" alt="" width="26" height="26" />
-                        ManeLekka
+            <header className="lp-nav" id="top">
+                <div className="lp-nav-in">
+                    <a className="lp-logo" href="#top" aria-label="ManeLekka, top of the page">
+                        <Mark />
                     </a>
-                    <nav className="lp-links">
-                        <a href="#how">How it works</a>
-                        <a href="#request">Request an invite</a>
+                    <nav id="lp-links" className={menu ? "lp-links open" : "lp-links"} aria-label="Sections" onClick={() => setMenu(false)}>
+                        {LINKS.map((b) => (
+                            <a key={b.id} href={`#${b.id}`}>
+                                {b.pill}
+                            </a>
+                        ))}
                     </nav>
-                    <div className="lp-nav-actions">
-                        <button className="lp-btn lp-ghost" onClick={() => onSignIn()}>
-                            Sign in
-                        </button>
-                    </div>
+                    <button className="lp-nav-btn" onClick={() => onSignIn()}>
+                        Sign in
+                    </button>
+                    <button className="lp-nav-btn lp-menu" aria-label="Menu" aria-expanded={menu} aria-controls="lp-links" onClick={() => setMenu(!menu)}>
+                        <svg viewBox="0 0 18 18" width="18" height="18" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
+                            <path d={menu ? "M4 4l10 10M14 4 4 14" : "M2 6h14M2 12h14"} />
+                        </svg>
+                    </button>
                 </div>
             </header>
+            <div className="lp-subnav">
+                <div className="lp-subnav-in">
+                    <a className="lp-name" href="#top">
+                        ManeLekka
+                    </a>
+                    <button className="lp-link lp-code" onClick={() => onSignIn("register")}>
+                        I have an invite code
+                    </button>
+                    <a className="lp-btn lp-small-btn" href="#request">
+                        Request an invite
+                    </a>
+                </div>
+            </div>
 
-            <section className="lp-hero" id="top">
+            <section className="lp-tile lp-light lp-hero">
                 <div className="lp-wrap">
-                    <p className="lp-eyebrow">ManeLekka</p>
                     <h1 className="lp-reveal">Household money, run like a company.</h1>
-                    <p className="lp-sub lp-reveal lp-d1">
+                    <p className="lp-lead lp-reveal lp-d1">
                         Income and expenses across houses, people and bank accounts, with the right view for
                         everyone in the family.
                     </p>
@@ -280,68 +341,17 @@ export default function Landing({ onSignIn }) {
                 </div>
             </section>
 
-            <section className="lp-pills" id="how">
-                <div className="lp-wrap">
-                    <h2 className="lp-reveal">Built for every part of home money</h2>
-                    <div className="lp-pill-row lp-reveal lp-d1">
-                        <a href="#top">Quick add</a>
-                        {[BLOCKS[0], ...WIDE, ...MORE, BLOCKS[1]].map((b) => (
-                            <a key={b.id} href={`#${b.id}`}>
-                                {b.pill}
-                            </a>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {BLOCKS.map((b, i) => (
-                <section key={b.id} id={b.id} className={i % 2 ? "lp-block lp-alt" : "lp-block"}>
-                    <div className="lp-wrap lp-block-in">
-                        <div className="lp-copy lp-reveal">
-                            <h2>{b.title}</h2>
-                            <p className="lp-sub">{b.text}</p>
-                            <ul className="lp-points">
-                                {b.points.map(([h, t]) => (
-                                    <li key={h}>
-                                        <b>{h}</b>
-                                        <span>{t}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                        <Showcase name={b.id} title={b.title} />
-                    </div>
-                </section>
+            {TILES.map(([b, tone]) => (
+                <Tile key={b.id} b={b} tone={tone} />
             ))}
 
-            {WIDE.map((c, i) => (
-                <section key={c.id} id={c.id} className={i % 2 ? "lp-feature lp-flip" : "lp-feature"}>
-                    <div className="lp-wrap lp-feature-in lp-reveal">
-                        <div>
-                            <p className="lp-eyebrow">{c.pill}</p>
-                            <h2>{c.title}</h2>
-                            <p className="lp-sub">{c.text}</p>
-                        </div>
-                        <ul className="lp-feature-points">
-                            {c.points.map(([h, t], n) => (
-                                <li key={h}>
-                                    <i aria-hidden="true">{String(n + 1).padStart(2, "0")}</i>
-                                    <b>{h}</b>
-                                    <span>{t}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                </section>
-            ))}
-
-            <section className="lp-more">
+            <section className="lp-tile lp-parchment lp-more">
                 <div className="lp-wrap lp-more-grid deck" ref={deck}>
                     {MORE.map((b, i) => (
                         <article key={b.id} id={b.id} className={`lp-card lp-reveal lp-d${i}`}>
                             <h2>{b.title}</h2>
                             <p className="lp-sub">{b.text}</p>
-                            <ul className="lp-points">
+                            <ul className="lp-list">
                                 {b.points.map(([h, t]) => (
                                     <li key={h}>
                                         <b>{h}</b>
@@ -354,7 +364,9 @@ export default function Landing({ onSignIn }) {
                 </div>
             </section>
 
-            <section className="lp-numbers">
+            <Tile b={PRIVACY} tone="dark" />
+
+            <section className="lp-tile lp-parchment lp-numbers">
                 <div className="lp-wrap lp-num-row">
                     {NUMBERS.map(([n, t], i) => (
                         <div key={t} className={`lp-reveal lp-d${i}`}>
@@ -365,9 +377,9 @@ export default function Landing({ onSignIn }) {
                 </div>
             </section>
 
-            <section className="lp-request" id="request">
+            <section className="lp-tile lp-light lp-request" id="request">
                 <div className="lp-wrap">
-                    <div className="lp-card lp-reveal">
+                    <div className="lp-ask lp-reveal">
                         <h2>Request an invite</h2>
                         <p className="lp-sub">
                             ManeLekka is invite only. Tell us who you are. If your request is approved, you'll get
@@ -399,10 +411,7 @@ export default function Landing({ onSignIn }) {
 
             <footer className="lp-foot">
                 <div className="lp-wrap lp-foot-in">
-                    <span className="lp-logo">
-                        <img src="/favicon.svg" alt="" width="20" height="20" />
-                        ManeLekka
-                    </span>
+                    <span>ManeLekka</span>
                     <span>Household accounts, run like a company group.</span>
                 </div>
             </footer>
