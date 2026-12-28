@@ -241,6 +241,13 @@ export default function Guide({ ws }) {
                         money went, and each person's contribution. Change the month at the top.
                     </li>
                     <li>
+                        <Ui>Insights</Ui> has two parts. <Ui>Monthly summary</Ui> (Super Owners and house owners) is a short AI
+                        write-up of where the money went, what changed and what is worth trying. It also comes with your
+                        monthly statement email, and you can rewrite each month's once. <Ui>Credit cards</Ui> shows card spending by
+                        the month it belongs to: a bill paid by the 15th counts for the month before, and you can correct that per
+                        bill. Your totals elsewhere still go by the payment date.
+                    </li>
+                    <li>
                         <Ui>Report</Ui> is a statement for the month and the calendar quarter, category by category.
                         Use your browser's Print to save it as a PDF.
                     </li>

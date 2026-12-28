@@ -26,7 +26,7 @@ export async function usableAccount(uid, id) {
 }
 
 /** owner: 'me', 'joint', or a user id (Super Owner adding an account for a member). */
-export async function createAccount(uid, orgId, { name, sharing, owner, currency }) {
+export async function createAccount(uid, orgId, { name, sharing, owner, currency, type }) {
     const { orgs } = await need(uid, orgId, WRITE);
     const cur = currency ? String(currency).toUpperCase() : homeOf(orgs, orgId); // the family's, unless chosen
     if (!isCurrency(cur)) fail(400, "Choose a currency");
@@ -38,7 +38,7 @@ export async function createAccount(uid, orgId, { name, sharing, owner, currency
         await need(uid, orgId, SUPER);
         await need(ownerId, orgId, WRITE); // the member must be able to use the house
     }
-    await db.account.create({ data: { orgId, ownerId, name, sharing, currency: cur } });
+    await db.account.create({ data: { orgId, ownerId, name, sharing, currency: cur, card: type === "card" } });
     return { ok: true };
 }
 
@@ -52,6 +52,7 @@ export async function updateAccount(uid, id, body) {
     if (!account.ownerId && sharing === "private")
         fail(400, "A joint account cannot be private");
     const data = { name, sharing };
+    if (body.type) data.card = body.type === "card"; // "bank" | "card"
     // the currency only changes while the account is empty: its entries were converted at their own rates
     if (body.currency && body.currency !== account.currency) {
         if (!isCurrency(body.currency)) fail(400, "Choose a currency");

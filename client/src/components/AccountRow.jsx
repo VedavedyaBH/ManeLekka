@@ -12,6 +12,7 @@ export default function AccountRow({ a, save, remove, home, currencies = [] }) {
         return (
             <div className="row">
                 <span>{a.name}</span>
+                {a.card && <span className="badge" title="Its purchases show under Insights, Credit cards">Credit card</span>}
                 <span className="badge">{a.sharing}</span>
                 <span className="badge">{a.owner}</span>
                 {a.currency && a.currency !== home && <span className="badge" title="Entries convert to the home currency at each day's rate">{a.currency}</span>}
@@ -48,6 +49,10 @@ export default function AccountRow({ a, save, remove, home, currencies = [] }) {
                 {["shared", "summary", "private"].map((v) => (
                     <option key={v}>{v}</option>
                 ))}
+            </select>
+            <select name="type" aria-label="Type of account" defaultValue={a.card ? "card" : "bank"}>
+                <option value="bank">Bank account</option>
+                <option value="card">Credit card</option>
             </select>
             {/* the server only lets it change while the account has no entries */}
             <select name="currency" aria-label="Currency" defaultValue={a.currency}>

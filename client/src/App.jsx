@@ -13,6 +13,7 @@ import Overview from './views/Overview.jsx';
 import ReportView from './views/ReportView.jsx';
 import Settings from './views/Settings.jsx';
 import BalanceSheet from './views/BalanceSheet.jsx';
+import Insights from './views/Insights.jsx';
 import Rules from './views/Rules.jsx';
 
 export default function App() {
@@ -42,13 +43,14 @@ export default function App() {
               <button type="button" aria-pressed={ws.scope !== 'mine'} onClick={() => ws.setScope('house')}>{ws.org?.type === 'group' ? 'Whole family' : 'Whole house'}</button>
             </div>
           )}
-          {(view === 'Overview' || view === 'Report') && <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />}
+          {(view === 'Overview' || view === 'Report' || view === 'Insights') && <input type="month" aria-label="Month" value={ws.month} onChange={e => e.target.value && ws.setMonth(e.target.value)} />}
         </div>
         <p className="error">{ws.error}</p>
         {/* key={ws.sel} resets the open "add entry" form when another org is selected */}
         {view === 'Overview' && data && <Overview key={ws.sel} ws={ws} />}
         {view === 'Report' && <ReportView ws={ws} />}
         {view === 'Balance sheet' && data && <BalanceSheet ws={ws} />}
+        {view === 'Insights' && data && <Insights key={ws.sel} ws={ws} />}
         {view === 'Rules' && data && <Rules ws={ws} />}
         {view === 'Settings' && data && <Settings ws={ws} />}
         {view === 'Invitations' && <Invitations ws={ws} />}

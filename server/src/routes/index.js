@@ -14,6 +14,7 @@ import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
 import * as nw from "../controllers/netWorthController.js";
 import { importMany, removeImport } from "../controllers/importController.js";
+import * as insights from "../controllers/insightController.js";
 import * as statements from "../controllers/statementController.js";
 
 const r = Router();
@@ -46,6 +47,12 @@ r.delete("/orgs/:id", org.removeHouse); // Super Owner
 r.get("/orgs/:id", org.overview); // everything the Overview and Settings screens need
 r.get("/orgs/:id/trend", org.trend); // ?month=YYYY-MM&step=week|month|quarter
 r.get("/orgs/:id/report", org.report); // monthly and quarterly statement
+
+// Insights: credit card spending by month, and the AI's monthly summary
+r.get("/orgs/:id/cards", insights.cards); // ?month=
+r.patch("/txns/:id/bill", insights.setBill); // {month} the spending it pays, {counts} expense or transfer
+r.get("/orgs/:id/insights", insights.get); // ?month= house owners
+r.post("/orgs/:id/insights", insights.write); // {month} the first one, or a rewrite (one each; app admins any number)
 
 // People
 r.post("/orgs/:id/members", member.add);

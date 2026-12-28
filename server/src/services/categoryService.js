@@ -16,6 +16,7 @@ const DEFAULTS = {
         "Support",
         "Investments",
         "Loan payment",
+        "Credit card bill",
         "Other",
     ],
     in: [

@@ -53,6 +53,7 @@ export async function getOverview(uid, id, month, scope) {
             name: a.name,
             sharing: a.sharing,
             currency: a.currency,
+            card: a.card, // a credit card
             owner: a.owner ? label(a.owner) : "Joint",
             usable,
             canRules: usable && has(a.orgId, ADMIN), // may add import rules for this account

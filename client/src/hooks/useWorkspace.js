@@ -4,7 +4,7 @@ import { setHome } from "../format.js";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
-export const VIEWS = ["Overview", "Balance sheet", "Report", "Rules", "Settings"];
+export const VIEWS = ["Overview", "Insights", "Balance sheet", "Report", "Rules", "Settings"];
 
 export function useWorkspace(enabled) {
     const [orgs, setOrgs] = useState([]);
@@ -95,6 +95,7 @@ export function useWorkspace(enabled) {
         error,
         setError,
         send,
+        refresh: load, // after a change made with api() directly
         confirmDo,
         sheet,
         scope,

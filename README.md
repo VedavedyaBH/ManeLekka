@@ -9,6 +9,7 @@
 - **Income and expenses** per bank account, with categories, monthly totals, a six-month trend and spending by category.
 - **Quick add:** type "Spent 300 on groceries" or "2k petrol yesterday" and check the filled-in entry before saving.
 - **Reports:** a printable statement for the month and the quarter.
+- **Insights:** an AI summary of the month with recommendations, in the app and in the monthly statement email, and credit card spending by the month it belongs to, whenever the bill was paid.
 - **Sharing:** let a house owner view another house, or share totals with another family.
 - **Passwords:** change your password, reset it with an emailed code, or with a one-time code from the Super Owner.
 - **Works on phones:** install it from the browser like an app.
@@ -34,7 +35,8 @@ You need Node 20.19 or newer and a PostgreSQL database (a free [Neon](https://ne
    - `JWT_SECRET`: any long random string
    - `INVITE_CODE`: the code people need to register
    - optional `GMAIL_USER` and `GMAIL_APP_PASSWORD`, to send "Forgot password" and invite emails
-   - optional `ADMIN_EMAILS`: your email, to see and approve invite requests (Invitations tab)
+   - optional `ADMIN_EMAILS`: your email, to see and approve invite requests (Invitations tab), and to rewrite AI summaries as often as you like
+   - optional `ANTHROPIC_API_KEY`: a [Claude API](https://platform.claude.com) key for the monthly AI summaries, billed per use; `AI_MONTHLY_LIMIT` caps how many are written a month (default 100)
 2. **Server:**
    ```sh
    cd server
