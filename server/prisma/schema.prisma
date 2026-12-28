@@ -44,6 +44,7 @@ model User {
   holdings    Holding[]
   mailPref    MailPref?
   mailLogs    MailLog[]
+  insights    Insight[]
 }
 // Statements by email: one row per person who changed the defaults (no row = monthly and quarterly on, the 5th).
 model MailPref {
@@ -78,6 +79,7 @@ model Org {
   grants     Grant[]
   holdings   Holding[]
   rules      Rule[]
+  insights   Insight[]
   currency   String       @default("INR") // the family's home currency (kept on the root group): every total is in it
 }
 model Membership {
@@ -109,6 +111,7 @@ model Account {
   sharing Sharing
   opening Decimal @default(0) @db.Decimal(14, 2) // balance before the first entry in the app, for net worth (in the account's currency)
   currency String @default("INR") // the account's own currency; set when it has no entries yet
+  card    Boolean @default(false) // a credit card: its purchases show under Insights, Credit cards
   txns    Txn[]
   imports ImportBatch[]
   rules   Rule[]
@@ -129,6 +132,9 @@ model Txn {
   counterOrg   Org?      @relation(fields: [counterOrgId], references: [id])
   category     String?
   note         String?   // short description, e.g. "Vegetables from the market"
+  // a credit card bill: the month whose spending it pays ("2026-12"), when the person corrected the app's guess
+  // (cardService.billMonth). Only the Credit cards view and the summary use it; totals always go by `date`.
+  forMonth     String?
   // set when the entry came from a statement import; removing the import removes its entries
   importId     String?      @db.Uuid
   import       ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
@@ -253,4 +259,24 @@ model FxRate {
   date  DateTime @db.Date
   rate  Decimal  @db.Decimal(18, 8)
   @@id([base, quote, date])
+}
+
+// The AI's monthly summary, one per person, house and month: it is written only from what that person may see.
+model Insight {
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId     String    @db.Uuid
+  org       Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  month     String    // "2026-12"
+  content   Json?     // what the AI wrote (insightService.Summary); null until the first one is ready
+  rewrites  Int       @default(0) // times the person asked for a new version
+  writtenAt DateTime?
+  busyUntil DateTime? // set while one is being written, so two requests never pay for the same summary
+  @@id([userId, orgId, month])
+}
+
+// How many summaries the AI wrote each month, for the app-wide limit (AI_MONTHLY_LIMIT).
+model AiUse {
+  month String @id // "2026-12"
+  runs  Int    @default(0)
 }

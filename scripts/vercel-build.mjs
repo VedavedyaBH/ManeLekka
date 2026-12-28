@@ -43,7 +43,7 @@ writeFileSync(
         runtime: "nodejs22.x",
         handler: "index.mjs",
         launcherType: "Nodejs",
-        maxDuration: 30,
+        maxDuration: 300, // the daily job may write several AI summaries
         regions: ["sin1"], // Singapore, next to the Neon database (aws-ap-southeast-1)
     }),
 );

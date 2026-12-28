@@ -11,6 +11,7 @@ import { below, rootOf } from "../utils/tree.js";
 import { label } from "../utils/labels.js";
 import { access, ADMIN } from "./accessService.js";
 import { getReport } from "./reportService.js";
+import { insightForMail } from "./insightService.js";
 
 const DEFAULTS = { monthly: true, quarterly: true, day: 5, scope: null };
 const IST = 5.5 * 3600 * 1000;
@@ -159,6 +160,33 @@ function render(t, part, balance, title, owner) {
     return { html: html.join(""), text: text.join("\n") };
 }
 
+/** The AI's summary of the month (house owners and Super Owners), above the figures. Everything in it is escaped. */
+function renderInsight(t, a, title) {
+    home = t.currency;
+    const whole = (n) => inr(n).replace(/\.00$/, "");
+    const item = (x, extra = "") => `<li style="margin:0 0 8px"><b>${esc(x.title)}.</b> ${esc(x.detail)}${extra}</li>`;
+    const saves = (x) => (x.saving ? ` Could save about ${whole(x.saving)} a month.` : "");
+    const html =
+        `<div style="margin:24px 0 0;padding:16px 18px;background:#eef6f3;border-radius:12px;font-size:14px;line-height:1.55">` +
+        `<p style="margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#1f5f52">${esc(t.name)}, ${esc(title)}: AI summary</p>` +
+        `<h2 style="margin:4px 0 8px;font-size:20px">${esc(a.title)}</h2>` +
+        `<p style="margin:0 0 8px"><b>${esc(a.headline)}</b></p><p style="margin:0 0 12px">${esc(a.story)}</p>` +
+        (a.highlights.length ? `<p style="margin:0 0 4px;color:#1f5f52"><b>What stood out</b></p><ul style="margin:0 0 12px;padding-left:18px">${a.highlights.map((x) => item(x)).join("")}</ul>` : "") +
+        (a.tips.length ? `<p style="margin:0 0 4px;color:#1f5f52"><b>Worth trying</b></p><ul style="margin:0 0 12px;padding-left:18px">${a.tips.map((x) => item(x, `<span style="color:#1f5f52">${esc(saves(x))}</span>`)).join("")}</ul>` : "") +
+        `<p style="margin:0"><b>Next month's challenge:</b> ${esc(a.challenge)}</p>` +
+        `<p style="margin:12px 0 0;color:#5b6b67;font-size:12px">Written by AI from your figures, so check before acting on it. Card bills count in the month they pay for, so expenses here can differ from the statement below.</p></div>`;
+    const text = [
+        `${t.name}, ${title}: ${a.title} (AI summary)`,
+        `  ${a.headline}`,
+        `  ${a.story}`,
+        ...a.highlights.map((x) => `  - ${x.title}. ${x.detail}`),
+        "  Worth trying:",
+        ...a.tips.map((x) => `  - ${x.title}. ${x.detail}${saves(x)}`),
+        `  Next month's challenge: ${a.challenge}`,
+    ].join("\n");
+    return { html, text };
+}
+
 /** Everything one person gets for the given periods ("month" and/or "quarter" keys), or null when it is all empty. */
 async function build(uid, pref, periods) {
     const parts = [];
@@ -169,6 +197,9 @@ async function build(uid, pref, periods) {
             const balance = rep.balance?.[kind] ?? null;
             const hasSheet = balance && (balance.accounts.length || balance.holdings.length);
             if (!part.revenue && !part.costs && !hasSheet) continue;
+            // whole-house statements go to the people who run it, and those come with the month's AI summary
+            const summary = kind === "month" && t.scope === "house" && part.costs ? await insightForMail(uid, t.orgId, key) : null;
+            if (summary) parts.push(renderInsight(t, summary, monthName(key)));
             parts.push(render(t, part, balance, kind === "month" ? monthName(key) : quarterName(key), rep.owner));
         }
     }
@@ -223,7 +254,8 @@ export async function preview(uid, periods) {
 export async function sendDue(now = new Date()) {
     if (!mailReady()) return { ok: false, reason: "Email is not set up" };
     const users = await db.user.findMany({ where: { memberships: { some: {} } }, include: { mailPref: true } });
-    const result = { ok: true, sent: 0, empty: 0, failed: 0 };
+    const result = { ok: true, sent: 0, empty: 0, failed: 0, later: 0 };
+    const started = Date.now();
     for (const user of users) {
         const pref = { ...DEFAULTS, ...(user.mailPref ?? {}) };
         const due = dueOn(pref, now);
@@ -231,6 +263,11 @@ export async function sendDue(now = new Date()) {
         const done = await db.mailLog.findMany({ where: { userId: user.id, period: { in: due.map((d) => d[2]) } } });
         const todo = due.filter((d) => !done.some((x) => x.period === d[2]));
         if (!todo.length) continue;
+        // AI summaries take a while: stop in good time, and tomorrow's run sends the rest (nothing is logged for them)
+        if (Date.now() - started > 180e3) {
+            result.later++;
+            continue;
+        }
         try {
             const periods = todo.map(([kind, key]) => [kind, key]);
             const parts = await build(user.id, pref, periods);

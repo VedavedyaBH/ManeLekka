@@ -251,6 +251,7 @@ export const AccountsSection = ({
                     onSubmit={(v) => send(`/orgs/${sel}/accounts`, v)}
                     fields={[
                         ["name", "Bank and account name"],
+                        ["type", "Type", [["bank", "Bank account"], ["card", "Credit card"]]],
                         [
                             "sharing",
                             "Sharing",

@@ -9,12 +9,13 @@ const THEMES = [["dark", "Dark"], ["light", "Light"], ["system", "Device"]];
 // of the screen, iOS style, with the icon over a short label; on wider screens the icons are hidden.
 const ICON = {
     Overview: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10",
+    Insights: "M9 18.5h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5.8 1 .8 1.7h6c0-.7.2-1.2.8-1.7A6.5 6.5 0 0 0 12 2.5z",
     "Balance sheet": "M12 4v16M5 20h14M4 9h16M7 9l-3 6a3 3 0 0 0 6 0zM17 9l-3 6a3 3 0 0 0 6 0z",
     Report: "M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5M10 15.5h5",
     Rules: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
     Settings: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
 };
-const SHORT = { "Balance sheet": "Balance" };
+const SHORT = { Overview: "Home", "Balance sheet": "Balance" };
 
 /** Top bar: the ManeLekka brand with the family group's name, the tabs, and a ☰ menu with the user's name, role,
  *  Getting started, Invitations (app admins only, kept out of the tabs so they fit on phones), the theme, Install app and Sign out. */

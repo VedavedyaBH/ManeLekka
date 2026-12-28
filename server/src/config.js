@@ -10,6 +10,8 @@ const {
     ADMIN_EMAILS,
     APP_URL,
     CRON_SECRET,
+    ANTHROPIC_API_KEY,
+    AI_MONTHLY_LIMIT,
 } = process.env;
 
 if (!DATABASE_URL || !JWT_SECRET || !INVITE_CODE) {
@@ -33,4 +35,8 @@ export const config = {
     appUrl: APP_URL?.replace(/\/+$/, ""),
     // Vercel's cron sends it as "Authorization: Bearer <CRON_SECRET>"; without it the daily statement emails are off.
     cronSecret: CRON_SECRET,
+    // Claude API key for the monthly summaries; without it the Insights tab shows the figures only.
+    anthropicKey: ANTHROPIC_API_KEY,
+    // The most summaries the whole app may write in a calendar month, so the bill has a ceiling.
+    aiMonthlyLimit: Number(AI_MONTHLY_LIMIT) || 100,
 };
