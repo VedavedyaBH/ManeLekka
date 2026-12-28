@@ -275,8 +275,11 @@ model Insight {
   @@id([userId, orgId, month])
 }
 
-// How many summaries the AI wrote each month, for the app-wide limit (AI_MONTHLY_LIMIT).
+// The AI's use each month: `runs` counts calls against the app-wide limit (AI_MONTHLY_LIMIT); `billed` counts those
+// that came back with a cost, and `cost` is what they cost in US dollars, worked out from the tokens each one used.
 model AiUse {
-  month String @id // "2026-12"
-  runs  Int    @default(0)
+  month  String  @id // "2026-12"
+  runs   Int     @default(0)
+  billed Int     @default(0)
+  cost   Decimal @default(0) @db.Decimal(12, 6)
 }

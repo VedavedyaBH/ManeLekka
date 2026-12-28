@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Spend, Trend } from "../components/Charts.jsx";
-import { day, money, rupees } from "../format.js";
+import { day, money, moneyIn, rupees } from "../format.js";
 
 const monthLong = (m) => new Date(m + "-01").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 /** "2026-12" moved by n months. */
@@ -45,23 +45,39 @@ export default function Insights({ ws }) {
     );
 }
 
+/** US dollars as Claude bills them, with the family's currency next to it: "$0.06 (about ₹5)". */
+const credit = (usd, c) => {
+    const dollars = "$" + usd.toFixed(usd > 0 && usd < 0.1 ? 3 : 2);
+    return c.rate && c.currency !== "USD" ? `${dollars} (about ${moneyIn(Math.round(usd * c.rate * 100) / 100, c.currency)})` : dollars;
+};
+const count = (n) => `${n} ${n === 1 ? "summary" : "summaries"}`;
+const usedSoFar = (c) => !c.total.count ? "nothing yet" : `${credit(c.month.cost, c)} this month for ${count(c.month.count)}, ${credit(c.total.cost, c)} in all`;
+
 // ---- the AI summary -------------------------------------------------------------------------------------------
 
 function Summary({ ws: { sel, month } }) {
     const { data: d, error, reload } = useData(`/orgs/${sel}/insights?month=${month}`);
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState("");
-    useEffect(() => setMsg(""), [month]);
+    const [used, setUsed] = useState(null); // US dollars the last summary cost (app admins)
+    useEffect(() => {
+        setMsg("");
+        setUsed(null);
+    }, [month]);
     if (error) return <p className="error">{error}</p>;
     if (!d) return <section className="card" aria-busy="true"><p>Loading the figures...</p></section>;
 
     const write = async () => {
         const again = d.summary && !d.early;
         if (again && d.rewritesLeft === 1 && !window.confirm(`You can rewrite the ${monthLong(month)} summary once. Use it now?`)) return;
+        // app admins pay for the credit: say what this will cost and what is spent before every one
+        if (d.cost && !window.confirm(`This will use about ${credit(d.cost.estimate, d.cost)} of your Claude credit.\n\nAlready used: ${usedSoFar(d.cost)}.\n\nWrite the summary?`)) return;
         setBusy(true);
         setMsg("");
+        setUsed(null);
         try {
-            await api(`/orgs/${sel}/insights`, { month });
+            const reply = await api(`/orgs/${sel}/insights`, { month });
+            setUsed(reply.used ?? null);
         } catch (e) {
             setMsg(e.message);
         }
@@ -73,6 +89,15 @@ function Summary({ ws: { sel, month } }) {
     const canWrite = d.ready && d.inRange && d.hasSpending && (!s || d.early || d.rewritesLeft !== 0);
     const writeLabel = !s ? "Write this month's summary" : d.early ? "Update it for the full month" : "Rewrite";
     const left = d.rewritesLeft == null ? "Rewrite it as often as you like." : d.rewritesLeft ? "You can rewrite it once." : "You have used your rewrite for this month.";
+
+    const creditNote = d.cost && (
+        <p className="insight-credit" role="status">
+            <small>
+                {used != null && <b>That summary used {credit(used, d.cost)}. </b>}
+                Claude credit used: {usedSoFar(d.cost)}. This covers everyone's summaries and the emailed ones.
+            </small>
+        </p>
+    );
 
     return (
         <>
@@ -89,6 +114,7 @@ function Summary({ ws: { sel, month } }) {
                         </small>
                         {canWrite && <button className="ghost" disabled={working} onClick={write}>{working ? "Writing..." : writeLabel}</button>}
                     </div>
+                    {creditNote}
                     {msg && <p className="error">{msg}</p>}
                 </section>
             ) : (
@@ -112,6 +138,7 @@ function Summary({ ws: { sel, month } }) {
                             </small></p>
                         </>
                     )}
+                    {creditNote}
                     {msg && <p className="error">{msg}</p>}
                 </section>
             )}

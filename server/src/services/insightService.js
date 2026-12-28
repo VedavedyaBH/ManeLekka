@@ -9,8 +9,9 @@ import { config } from "../config.js";
 import { below, rootOf } from "../utils/tree.js";
 import { lastMonths, period } from "../utils/dates.js";
 import { need, seesAll, ADMIN } from "./accessService.js";
-import { aiReady, writeSummary } from "./aiService.js";
+import { aiReady, writeSummary, FIRST_ESTIMATE } from "./aiService.js";
 import { spendingByMonth, billMonth } from "./cardService.js";
+import { rateOn } from "./fxService.js";
 import { visibleTo } from "./reportService.js";
 import { isAppAdmin } from "./inviteService.js";
 
@@ -126,12 +127,32 @@ export async function getInsight(uid, orgId, month) {
         early: isEarly(row, month),
         busy: !!row?.busyUntil && row.busyUntil > new Date(),
         rewritesLeft: unlimited ? null : Math.max(0, REWRITES - (row?.rewrites ?? 0)), // null: any number
+        cost: unlimited && aiReady() ? await creditUse(f.currency) : null, // app admins pay for it, so only they see it
         months: f.s.months,
         // the biggest moves against the usual level, for the chart next to the text
         movers: f.categories
             .filter((c) => c.change != null && Math.abs(c.change) >= 1)
             .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
             .slice(0, 6),
+    };
+}
+
+/**
+ * What the AI has cost, for app admins, in US dollars (as Claude bills it): what the next summary will probably cost
+ * (the average so far), this calendar month's and the all-time total for the whole app, emails and other people's
+ * summaries included. `rate` turns dollars into the family's currency, or is null when no rate is to be had.
+ */
+async function creditUse(currency) {
+    const [rows, rate] = await Promise.all([db.aiUse.findMany(), rateOn("USD", currency, new Date()).catch(() => null)]);
+    const total = rows.reduce((s, r) => s + Number(r.cost), 0);
+    const billed = rows.reduce((s, r) => s + r.billed, 0);
+    const now = rows.find((r) => r.month === thisMonth());
+    return {
+        estimate: billed ? total / billed : FIRST_ESTIMATE,
+        month: { cost: Number(now?.cost ?? 0), count: now?.billed ?? 0 },
+        total: { cost: total, count: billed },
+        currency,
+        rate,
     };
 }
 
@@ -144,6 +165,7 @@ async function spendOne() {
         data: { runs: { increment: 1 } },
     });
     if (!count) fail(429, "The app has written all the summaries it can this month. Try again next month.");
+    return month;
 }
 
 /** Writes the month's summary, or a new version of it. A failed attempt does not use up the rewrite. */
@@ -169,20 +191,28 @@ export async function writeInsight(uid, orgId, month) {
 
     const where = { userId_orgId_month: keyOf(uid, orgId, month) };
     const release = () => db.insight.update({ where, data: { busyUntil: null } }).catch(() => {});
+    let used = 0; // US dollars, for the reply
+    let useMonth;
     try {
-        await spendOne();
+        useMonth = await spendOne();
     } catch (e) {
         await release();
         throw e;
     }
     try {
         const facts = await factsFor(uid, month, f);
-        const content = tidy(await writeSummary(facts), f.categories);
+        const content = tidy(
+            await writeSummary(facts, async (cost) => {
+                used = cost;
+                await db.aiUse.update({ where: { month: useMonth }, data: { cost: { increment: cost.toFixed(6) }, billed: { increment: 1 } } });
+            }),
+            f.categories,
+        );
         await db.insight.update({
             where,
             data: { content, writtenAt: new Date(), busyUntil: null, rewrites: isRewrite ? { increment: 1 } : early ? 0 : row.rewrites },
         });
-        return { ok: true };
+        return { ok: true, ...((await isAppAdmin(uid)) ? { used } : {}) };
     } catch (e) {
         await release();
         // logged, never passed on: the API's own errors carry a status that the client would misread (401 signs out)

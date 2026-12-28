@@ -450,6 +450,7 @@ small.orig{display:block;color:var(--dim);font-size:.74rem}
 .insight .insight-lead{color:var(--text);font-size:1.02rem;margin:0 0 .5rem}
 .insight-foot{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;margin-top:.9rem;padding-top:.8rem;border-top:1px solid var(--line)}
 .insight-foot small{flex:1 1 260px;color:var(--dim)}
+.insight-credit{margin:.7rem 0 0}.insight-credit b{color:var(--mint);font-weight:600}
 .insight-list{list-style:none;margin:.4rem 0 0;padding:0;display:grid;gap:.9rem}
 .insight-list li{display:grid;gap:.15rem;max-width:68ch}.insight-list li>span{color:var(--dim)}
 .insight-list .tone-up b{color:var(--out)}.insight-list .tone-down b{color:var(--in)}
