@@ -11,7 +11,12 @@ const {
     APP_URL,
     CRON_SECRET,
     ANTHROPIC_API_KEY,
+    ANTHROPIC_FEDERATION_RULE_ID,
+    ANTHROPIC_ORGANIZATION_ID,
+    ANTHROPIC_SERVICE_ACCOUNT_ID,
+    ANTHROPIC_WORKSPACE_ID,
     AI_MONTHLY_LIMIT,
+    VERCEL,
 } = process.env;
 
 if (!DATABASE_URL || !JWT_SECRET || !INVITE_CODE) {
@@ -37,6 +42,17 @@ export const config = {
     cronSecret: CRON_SECRET,
     // Claude API key for the monthly summaries; without it the Insights tab shows the figures only.
     anthropicKey: ANTHROPIC_API_KEY,
+    // Or no key at all, on Vercel only: Claude trusts the deployment's own identity (Workload Identity Federation).
+    // These are IDs, not secrets, and never expire. When set they are used instead of the key.
+    anthropicFederation:
+        VERCEL && ANTHROPIC_FEDERATION_RULE_ID && ANTHROPIC_ORGANIZATION_ID
+            ? {
+                  federationRuleId: ANTHROPIC_FEDERATION_RULE_ID,
+                  organizationId: ANTHROPIC_ORGANIZATION_ID,
+                  serviceAccountId: ANTHROPIC_SERVICE_ACCOUNT_ID || undefined,
+                  workspaceId: ANTHROPIC_WORKSPACE_ID || undefined,
+              }
+            : null,
     // The most summaries the whole app may write in a calendar month, so the bill has a ceiling.
     aiMonthlyLimit: Number(AI_MONTHLY_LIMIT) || 100,
 };

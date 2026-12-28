@@ -1,6 +1,8 @@
 // The one place that talks to the Claude API. It turns a month's figures (worked out by insightService) into a
 // written summary with a fixed shape. The arithmetic is never left to the model: it only explains numbers it is given.
+import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
+import { oidcFederationProvider } from "@anthropic-ai/sdk/lib/credentials/oidc-federation";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { config } from "../config.js";
@@ -22,8 +24,32 @@ function costOf(reply) {
     }, 0);
 }
 
-/** True when a Claude API key is set. */
-export const aiReady = () => !!config.anthropicKey;
+/** True when the app can sign in to the Claude API: a key, or on Vercel the deployment's own identity. */
+export const aiReady = () => !!(config.anthropicKey || config.anthropicFederation);
+
+const CLAUDE = "https://api.anthropic.com";
+/** Proof from Vercel that this is our deployment, made out to Claude and good for one exchange (its own jti). */
+async function vercelIdentity() {
+    const { getVercelOidcToken } = await import("@vercel/oidc");
+    return getVercelOidcToken({ audience: CLAUDE, jti: randomUUID() });
+}
+let client; // kept between requests: with federation it holds the short-lived access token and renews it
+function claude() {
+    const options = { timeout: 90_000, maxRetries: 1 };
+    client ??= config.anthropicFederation
+        ? new Anthropic({
+              ...options,
+              apiKey: null,
+              credentials: oidcFederationProvider({
+                  ...config.anthropicFederation,
+                  identityTokenProvider: vercelIdentity,
+                  baseURL: process.env.ANTHROPIC_BASE_URL || CLAUDE,
+                  fetch,
+              }),
+          })
+        : new Anthropic({ ...options, apiKey: config.anthropicKey });
+    return client;
+}
 
 const Summary = z.object({
     title: z.string().describe("A playful nickname for the month, 2 to 6 words, drawn from what stands out in it"),
@@ -74,8 +100,7 @@ Rules:
  * cost in US dollars as soon as there is a reply, usable or not, because an unusable one is billed too.
  */
 export async function writeSummary(facts, onCost) {
-    const client = new Anthropic({ apiKey: config.anthropicKey, timeout: 90_000, maxRetries: 1 });
-    const reply = await client.beta.messages.create({
+    const reply = await claude().beta.messages.create({
         model: MODEL,
         max_tokens: 8000,
         system: SYSTEM,

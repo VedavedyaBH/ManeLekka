@@ -51,3 +51,17 @@ Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name what_changed` a
 1. Put the rule and query in a service.
 2. Add a controller function: `export const thing = handle(req => service.thing(req.uid, req.params.id, req.body));`
 3. Register it in `routes/index.js`.
+
+## AI summaries without a key
+On Vercel the server can sign in to the Claude API with the deployment's own identity (Workload Identity Federation), so there is no API key to store, renew or leak. Access tokens last minutes and renew themselves.
+
+In the Claude Console, open **Workload identity > Connect workload > Custom OIDC** (admin role needed):
+
+| Field | Value |
+|---|---|
+| Issuer URL | `https://oidc.vercel.com/TEAM_SLUG` (key source: discovery) |
+| Subject | `owner:TEAM_SLUG:project:PROJECT_NAME:environment:production` |
+| Audience | `https://api.anthropic.com` |
+| Scope | `workspace:developer` |
+
+Then set `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID` on Vercel (Production). They are IDs, not secrets. They are used instead of `ANTHROPIC_API_KEY` when both are set. Renaming the Vercel team or project changes the subject, so update the rule then. Locally, use a key.
