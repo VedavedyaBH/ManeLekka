@@ -231,7 +231,8 @@ export default function Guide({ ws }) {
                         already in the account are skipped. <Ui>Sort categories with AI</Ui> can suggest the categories; you still
                         check them before anything is saved.
                         Import your bank's statement and your card's, in any order. A card statement asks what should
-                        count as your expense: its purchases, each in its own category, or the bill payment. The other one is not counted. With only the bank statement, the bill itself is counted.
+                        count as your expense: its purchases, each in its own category, or the bill payment. The other one is not counted.
+                        The app matches the payment to the statement's total due, and Insights shows any part of it that is not in the app. With only the bank statement, the bill itself is counted.
                     </li>
                     <li>
                         Imported entries carry an <Ui>Imported</Ui> tag. If a statement was read wrongly, choose{" "}

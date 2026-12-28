@@ -154,6 +154,9 @@ model ImportBatch {
   source    String?  // e.g. "HDFC Bank credit card statement"
   closing   Decimal? @db.Decimal(14, 2) // the statement's closing balance, when it printed one
   closingOn DateTime? @db.Date // the date of that balance (the statement's last entry)
+  cardFrom  DateTime? @db.Date // a card's statement: the first day it covers,
+  cardTo    DateTime? @db.Date // its statement date,
+  cardDue   Decimal?  @db.Decimal(14, 2) // and its total due, which a card bill is matched to
   createdAt DateTime @default(now())
   txns      Txn[]
 }

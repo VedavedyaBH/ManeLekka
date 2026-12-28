@@ -316,6 +316,12 @@ function Bill({ b, act }) {
                 <b>{money(b.amount)}</b>
                 <small>Paid {day(b.date)} from {b.account} ({b.holder})</small>
                 <span className={b.counts ? "bill-status" : "bill-status off"}>{status}{b.fixed ? " (your choice)" : ""}</span>
+                {!b.counts && b.statement && (
+                    <small>
+                        Pays the {day(b.statement.to)} statement, {money(b.statement.due)} in total.
+                        {b.statement.missing > 0 && <b className="bill-gap"> {money(b.statement.missing)} of it is not in the app.</b>}
+                    </small>
+                )}
             </span>
             {b.canEdit && (
                 <RowMenu

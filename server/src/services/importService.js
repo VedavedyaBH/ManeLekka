@@ -78,7 +78,10 @@ export async function importEntries(uid, body) {
     });
 
     const closing = readClosing(body.closing, account.mine);
-    if (!fresh.length && !closing && !flip.length) return { ok: true, added: 0, skipped: clean.length, importId: null, switched: 0, balance: null, bills: null };
+    // the period and total due of a card's statement; kept once, however often it is imported
+    let paper = account.card && account.currency === homeOf(orgs, account.orgId) ? readCardStatement(body.statement, clean) : null;
+    if (paper && !fresh.length && (await db.importBatch.findFirst({ where: { accountId: account.id, ...paper } }))) paper = null;
+    if (!fresh.length && !closing && !flip.length && !paper) return { ok: true, added: 0, skipped: clean.length, importId: null, switched: 0, balance: null, bills: null };
     // what the app made the balance on the closing date, with these entries but before this statement's balance
     let was = null;
     if (closing) {
@@ -103,9 +106,9 @@ export async function importEntries(uid, body) {
     const source = String(body.source ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null; // "HDFC Bank card statement"
     const batch = await db.$transaction(async (tx) => {
         for (const { id, ...data } of flip) await tx.txn.update({ where: { id }, data });
-        if (!fresh.length && !closing) return null; // only switched: no new import to undo
+        if (!fresh.length && !closing && !paper) return null; // only switched: no new import to undo
         const b = await tx.importBatch.create({
-            data: { accountId: account.id, userId: uid, source, ...(closing ? { closing: closing.balance.toFixed(2), closingOn: new Date(closing.date) } : {}) },
+            data: { accountId: account.id, userId: uid, source, ...(closing ? { closing: closing.balance.toFixed(2), closingOn: new Date(closing.date) } : {}), ...paper },
         });
         if (fresh.length)
             await tx.txn.createMany({
@@ -115,8 +118,8 @@ export async function importEntries(uid, body) {
     });
     // this statement's own card bills, and on a card's statement the bills that pay for these purchases
     let bills = null;
-    if (fresh.length || flip.length) {
-        const days = (flip.length ? clean : fresh).map((r) => r.date).sort();
+    if (fresh.length || flip.length || paper) {
+        const days = [...(flip.length || paper ? clean : fresh).map((r) => r.date), ...(paper ? [paper.cardTo.toISOString().slice(0, 10)] : [])].sort();
         // the entries are saved by now, so a failure here must not look like a failed import
         bills = await settleBills(uid, account, billsNear(account, days[0], days.at(-1))).catch((e) => (console.error("card bills not settled:", e.message), null));
     }
@@ -141,6 +144,20 @@ function readClosing(c, mine) {
 }
 
 /** Removes everything one import added. Same permission as deleting an entry in that account. */
+/** Checks a card statement's {from?, to, due}: the columns to store, or null when it has none. */
+function readCardStatement(s, rows) {
+    if (!s) return null;
+    const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && !isNaN(new Date(d));
+    const due = Math.round(Number(s.due) * 100) / 100;
+    if (!(due > 0 && due < 1e12)) fail(400, "The statement's total due does not look right");
+    if (!isDate(s.to)) fail(400, "The statement needs its date");
+    // its own first day, or its earliest entry when that is older (or all there is to go by)
+    const from = [isDate(s.from) ? s.from : s.to, ...rows.map((r) => r.date)].sort()[0];
+    if (rows.some((r) => r.date > s.to)) fail(400, "The statement date is before its last entry");
+    if (new Date(s.to) - new Date(from) > 100 * 86400000) fail(400, "The statement date is too far from its entries");
+    return { cardFrom: new Date(from), cardTo: new Date(s.to), cardDue: due.toFixed(2) };
+}
+
 export async function removeImport(uid, id) {
     const batch = await db.importBatch.findUnique({ where: { id } });
     if (!batch) fail(404, "That import is already gone");
@@ -151,6 +168,7 @@ export async function removeImport(uid, id) {
         db.importBatch.delete({ where: { id } }),
     ]);
     // without its purchases, a bill counts as an expense again
-    if (account.card && span._min.date) await settleBills(uid, account, billsNear(account, span._min.date, span._max.date)).catch((e) => console.error("card bills not settled:", e.message));
+    const first = span._min.date ?? batch.cardFrom, last = batch.cardTo ?? span._max.date;
+    if (account.card && first) await settleBills(uid, account, billsNear(account, first, last)).catch((e) => console.error("card bills not settled:", e.message));
     return { ok: true, removed: count };
 }
