@@ -16,6 +16,7 @@ const BEFORE = 1, AFTER = 7; // a payment shows up from a day before the order t
 const SHOP = /amazon|amzn|asspl/i;
 const MAX_ORDERS = 1000, MAX_ITEMS = 2500;
 const round = (n) => Math.round(n * 100) / 100;
+const iso = (d) => d.toISOString().slice(0, 10);
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && !isNaN(new Date(d));
 const family = async (uid, orgId) => {
     const { orgs, roles } = await need(uid, orgId, WRITE);
@@ -69,6 +70,64 @@ function pair(orders, rows) {
         if (found.size) result.set(o.key, found);
     }
     return result;
+}
+
+const NEAR = 0.1; // a payment this close to an order's total is worth asking about
+const REFUND_DAYS = 45;
+
+/**
+ * Payments that may belong to waiting orders although the amounts differ, for the person to confirm: within a tenth of the
+ * order's total, as charged or less one refund from the shop. Each payment is suggested once, for its closest order.
+ * Returns Map(order id -> {id, date, account, amount, refund: {amount, date} | null}).
+ */
+async function suggest(uid, access, orders) {
+    const open = orders.filter((o) => !o.balance && o.items.every((i) => !i.txnId));
+    const rows = await payments(uid, access, open);
+    if (!rows.length) return new Map();
+    const credits = (
+        await db.txn.findMany({
+            where: { direction: "in", currency: null, accountId: { in: [...new Set(rows.map((t) => t.accountId))] }, date: { gte: rows[0].date, lte: new Date(+rows.at(-1).date + REFUND_DAYS * DAY) } },
+        })
+    ).filter((t) => SHOP.test(t.note ?? ""));
+    const options = [];
+    for (const o of open) {
+        const total = o.items.reduce((n, i) => n + Number(i.amount), 0);
+        const from = +o.date - BEFORE * DAY, to = +o.until + AFTER * DAY;
+        for (const t of rows) {
+            if (+t.date < from || +t.date > to) continue;
+            const refunds = credits.filter((c) => c.accountId === t.accountId && +c.date >= +t.date && +c.date <= +t.date + REFUND_DAYS * DAY && Number(c.amount) < Number(t.amount));
+            for (const refund of [null, ...refunds]) {
+                const off = Math.abs(Number(t.amount) - Number(refund?.amount ?? 0) - total) / total;
+                if (off <= NEAR) options.push({ o, t, refund, off: off + (refund ? 0.001 : 0) }); // the plain one first when equal
+            }
+        }
+    }
+    const found = new Map(), used = new Set();
+    for (const { o, t, refund } of options.sort((a, b) => a.off - b.off)) {
+        if (found.has(o.id) || used.has(t.id) || (refund && used.has(refund.id))) continue;
+        used.add(t.id);
+        if (refund) used.add(refund.id);
+        found.set(o.id, { id: t.id, date: iso(t.date), account: t.account.name, amount: Number(t.amount), refund: refund && { amount: Number(refund.amount), date: iso(refund.date) } });
+    }
+    return found;
+}
+
+/** Attaches one of this person's waiting orders to a payment they confirmed; `txnId` null takes its payment off again. */
+export async function setPayment(uid, id, body) {
+    const order = await db.order.findUnique({ where: { id }, include: { items: true } });
+    if (!order || order.userId !== uid) fail(404, "Order not found");
+    if (order.addedId) fail(400, "This order was added as an expense. Undo that import instead.");
+    if (body?.txnId === null) {
+        await db.orderItem.updateMany({ where: { orderId: id }, data: { txnId: null } });
+        return { ok: true };
+    }
+    if (order.balance || order.items.some((i) => i.txnId)) fail(400, "This order has its payment already");
+    const entry = await db.txn.findUnique({ where: { id: String(body?.txnId) }, select: { account: { select: { orgId: true } } } });
+    if (!entry) fail(404, "That payment is gone");
+    const access = await family(uid, entry.account.orgId); // a house owner has no role on the family itself
+    if (access.root.id !== order.orgId || !(await payments(uid, access, [order])).some((t) => t.id === body.txnId)) fail(400, "That payment can no longer be used for this order");
+    await db.orderItem.updateMany({ where: { orderId: id }, data: { txnId: body.txnId } });
+    return { ok: true };
 }
 
 function readOrders(list) {
@@ -132,7 +191,7 @@ export async function matchOrders(uid, access) {
 /**
  * Saves orders, skipping known ones, and attaches them. `rest` says what to do with those without a payment: "list" (the
  * default) keeps them waiting, "expense" adds each as an expense on `accountId`. Returns {ok, batch, saved, skipped,
- * matched, added, waiting, balance}.
+ * matched, added, waiting, maybe (waiting, with a payment to confirm), balance}.
  */
 export async function saveOrders(uid, orgId, body) {
     const access = await family(uid, orgId);
@@ -180,7 +239,8 @@ export async function saveOrders(uid, orgId, body) {
         await settle(uid, account, without);
     }
     const balance = mine.filter((o) => o.balance).length;
-    return { ok: true, batch: fresh.length ? batch : null, saved: fresh.length, skipped: orders.length - fresh.length, matched: mine.length - without.length - balance, added, waiting: without.length - added, balance };
+    const maybe = account ? 0 : (await suggest(uid, access, mine)).size;
+    return { ok: true, batch: fresh.length ? batch : null, saved: fresh.length, skipped: orders.length - fresh.length, matched: mine.length - without.length - balance, added, waiting: without.length - added, maybe, balance };
 }
 
 /**
@@ -210,16 +270,20 @@ async function settle(uid, account, orders) {
 
 /** This person's orders in the family, newest first, with the payment each item is attached to. */
 export async function listOrders(uid, orgId) {
-    const { orgs } = await need(uid, orgId);
+    const { orgs, roles } = await need(uid, orgId);
+    const root = rootOf(orgs, orgId);
     const rows = await db.order.findMany({
-        where: { userId: uid, orgId: rootOf(orgs, orgId).id },
-        include: { items: { include: { txn: { select: { date: true, account: { select: { name: true } } } } }, orderBy: { amount: "desc" } } },
+        where: { userId: uid, orgId: root.id },
+        include: { items: { include: { txn: { select: { id: true, date: true, amount: true, account: { select: { name: true } } } } }, orderBy: { amount: "desc" } } },
         orderBy: [{ date: "desc" }, { number: "asc" }],
         take: MAX_ORDERS,
     });
+    const maybe = await suggest(uid, { orgs, roles, root }, rows);
     return {
         orders: rows.map((o) => ({
             id: o.id,
+            maybe: maybe.get(o.id) ?? null, // a payment to confirm
+            confirmed: !o.addedId && o.items.length > 0 && o.items.every((i) => i.txnId && i.txnId === o.items[0].txnId) && Math.abs(Number(o.items[0].txn.amount) - o.items.reduce((n, i) => n + Number(i.amount), 0)) >= 1, // attached by the person, although the amounts differ
             number: o.number,
             date: o.date.toISOString().slice(0, 10),
             balance: o.balance,
@@ -230,7 +294,7 @@ export async function listOrders(uid, orgId) {
                 quantity: i.quantity,
                 amount: Number(i.amount),
                 category: i.category,
-                entry: i.txn && { date: i.txn.date.toISOString().slice(0, 10), account: i.txn.account.name },
+                entry: i.txn && { amount: Number(i.txn.amount), date: i.txn.date.toISOString().slice(0, 10), account: i.txn.account.name },
             })),
         })),
     };

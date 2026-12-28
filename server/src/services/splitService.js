@@ -2,13 +2,20 @@
 // every total stays as it is: only figures by category use this.
 import { db } from "../db.js";
 
-/** Adds what the items come to per category; paise lost to rounding go to the largest one. */
-export function shares(items, amount) {
+/**
+ * What the items of a payment come to per category, always adding up to `amount`. Charged less than the items (a discount):
+ * every item shares it. Charged more: the rest stays in the payment's `own` category. Paise go to the largest one.
+ */
+export function shares(items, amount, own) {
     const by = new Map();
-    for (const i of items) by.set(i.category, (by.get(i.category) ?? 0) + Number(i.amount));
-    const list = [...by].map(([name, n]) => ({ name, amount: n })).sort((a, b) => b.amount - a.amount);
-    if (list.length) list[0].amount += Number(amount) - list.reduce((n, x) => n + x.amount, 0);
-    return list.map((x) => ({ name: x.name, amount: Math.round(x.amount * 100) / 100 }));
+    const put = (name, n) => by.set(name, (by.get(name) ?? 0) + n);
+    const sum = items.reduce((n, i) => n + Number(i.amount), 0), paid = Number(amount);
+    const scale = sum - paid >= 1 ? paid / sum : 1;
+    for (const i of items) put(i.category, Number(i.amount) * scale);
+    if (paid - sum >= 1) put(own || "Other", paid - sum);
+    const list = [...by].map(([name, n]) => ({ name, amount: Math.round(n * 100) / 100 })).sort((a, b) => b.amount - a.amount);
+    if (list.length) list[0].amount = Math.round((list[0].amount + paid - list.reduce((n, x) => n + x.amount, 0)) * 100) / 100;
+    return list;
 }
 
 /** Corrections to sums by category for the expenses in `where`: [{date, card, category, amount}], adding up to zero. */
@@ -19,7 +26,7 @@ export async function splits(where) {
     });
     return rows.flatMap((t) => {
         const at = { date: t.date, card: t.account.card };
-        return [{ ...at, category: t.category || "Other", amount: -Number(t.amount) }, ...shares(t.orderItems, t.amount).map((s) => ({ ...at, category: s.name, amount: s.amount }))];
+        return [{ ...at, category: t.category || "Other", amount: -Number(t.amount) }, ...shares(t.orderItems, t.amount, t.category).map((s) => ({ ...at, category: s.name, amount: s.amount }))];
     });
 }
 

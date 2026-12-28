@@ -84,6 +84,7 @@ r.post("/orgs/:id/orders/check", order.check); // which have a payment in the ap
 r.post("/orgs/:id/orders", importLimiter, order.save);
 r.patch("/order-items", order.setItems); // {changes: [{id, category}]}
 r.delete("/orders/imports/:id", order.undo);
+r.patch("/orders/:id/payment", order.setPayment); // {txnId} confirm a near match, null takes it off
 
 // Accounts and entries
 r.post("/orgs/:id/accounts", account.create);

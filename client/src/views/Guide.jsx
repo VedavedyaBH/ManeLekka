@@ -234,7 +234,7 @@ export default function Guide({ ws }) {
                         count as your expense: its purchases, each in its own category, or the bill payment. The other one is not counted.
                         The app matches the payment to the statement's total due, and Insights shows any part of it that is not in the app.
                         <Ui>Import a statement</Ui> also takes Amazon's Order History.csv (ask Amazon for your data to get it): each order divides its
-                        payment between the categories of its items. Only you see the items, in Insights, Orders. With only the bank statement, the bill itself is counted.
+                        payment between the categories of its items. Only you see the items, in Insights, Orders. When a payment is close to an order but not equal, the app asks there whether they belong together. With only the bank statement, the bill itself is counted.
                     </li>
                     <li>
                         Imported entries carry an <Ui>Imported</Ui> tag. If a statement was read wrongly, choose{" "}

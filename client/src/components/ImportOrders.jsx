@@ -104,6 +104,7 @@ export default function ImportOrders({ ws, file, close }) {
                         <p role="status">Saved {orders(result.saved)}. {result.matched} found {result.matched === 1 ? "its" : "their"} payment and now {result.matched === 1 ? "divides" : "divide"} it by category.</p>
                         {result.added > 0 && <p>{result.added} added as {result.added === 1 ? "an expense" : "expenses"}.</p>}
                         {result.waiting > 0 && <p>{result.waiting} {result.waiting === 1 ? "waits" : "wait"} for a payment and {result.waiting === 1 ? "is" : "are"} not counted. Import the bank or card statement that shows it and they attach by themselves.</p>}
+                        {result.maybe > 0 && <p><b>{result.maybe} of those {result.maybe === 1 ? "has" : "have"} a payment that nearly fits.</b> Confirm {result.maybe === 1 ? "it" : "them"} in Insights, Orders.</p>}
                         {result.balance > 0 && <p>{result.balance} paid from Amazon balance, not counted: adding money to it was the expense.</p>}
                         <p className="dim">See them in Insights, Orders. Only you can.</p>
                     </>

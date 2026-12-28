@@ -101,7 +101,7 @@ export async function getOverview(uid, id, month, scope) {
             // an account in another currency: the amount as the bank shows it, and the rate used
             orig: t.currency ? { amount: Number(t.origAmount), currency: t.currency, rate: Number(t.rate) } : null,
             // a shop order: how its items divide the amount (everyone), and the items themselves (only who imported them)
-            split: t.orderItems.length ? shares(t.orderItems, t.amount) : null,
+            split: t.orderItems.length ? shares(t.orderItems, t.amount, t.category) : null,
             order: t.orderItems[0]?.order.userId === uid
                 ? { number: t.orderItems[0].order.number, items: t.orderItems.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, amount: Number(i.amount), category: i.category })) }
                 : null,

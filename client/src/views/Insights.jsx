@@ -309,6 +309,7 @@ function Orders({ ws }) {
     const [msg, setMsg] = useState("");
     const [draft, setDraft] = useState({}); // item id -> the category the AI suggests or the person chose, until saved
     const [ai, setAi] = useState(null);
+    const [refused, setRefused] = useState(() => JSON.parse(localStorage.notPayments || "[]")); // "order payment" pairs answered No
     const [sorted, setSorted] = useState(null); // {done, left, used, ideas, items}
     const [busy, setBusy] = useState("");
     const list = (d?.orders ?? []).filter((o) => o.date.startsWith(month)).map((o) => ({ ...o, items: o.items.map((i) => ({ ...i, saved: i.category, category: draft[i.id] ?? i.category })) }));
@@ -352,6 +353,18 @@ function Orders({ ws }) {
             setDraft((old) => ({ ...old, ...found }));
             setSorted({ done: Object.keys(found).length, left: others.length - Object.keys(found).length, used: r.used ?? null, ideas: r.ideas ?? [], items: others });
         });
+    const maybe = d.orders.filter((o) => o.maybe && !refused.includes(`${o.id} ${o.maybe.id}`)); // over all months
+    const refuse = (o) => {
+        const next = [...refused, `${o.id} ${o.maybe.id}`].slice(-500);
+        localStorage.notPayments = JSON.stringify(next);
+        setRefused(next);
+    };
+    const pay = (o, txnId) =>
+        work("pay", async () => {
+            await api(`/orders/${o.id}/payment`, { txnId }, "PATCH");
+            reload();
+            ws.refresh();
+        });
     const names = categories.out.filter((n) => !linked.includes(n));
     // the month's total, and how much of it has a payment in the app (only that is in the expenses)
     const sum = (test) => list.reduce((n, o) => n + o.items.filter((i) => test(o, i)).reduce((k, i) => k + i.amount, 0), 0);
@@ -362,6 +375,15 @@ function Orders({ ws }) {
         [sum((o, i) => !i.entry && o.balance), "paid from Amazon balance"],
     ].filter(([n]) => n > 0).map(([n, what]) => `${money(n)} ${what}`);
     return (
+        <>
+        {maybe.length > 0 && (
+            <section className="card">
+                <h2>Is this the payment?</h2>
+                <p><small>These amounts are close but not equal, so the app asks first. Your expenses stay the same either way.</small></p>
+                {maybe.map((o) => <NearMatch key={o.id} o={o} busy={!!busy} yes={() => pay(o, o.maybe.id)} no={() => refuse(o)} />)}
+                {msg && <p className="error">{msg}</p>}
+            </section>
+        )}
         <section className="card">
             <h2>Amazon orders in {monthLong(month)}</h2>
             {list.length > 0 && (
@@ -398,7 +420,7 @@ function Orders({ ws }) {
             {list.map((o) => {
                 const paid = o.items.filter((i) => i.entry), at = paid[0]?.entry;
                 const status = o.balance ? "Paid from Amazon balance, not counted" : !at ? "Waiting for its payment, not counted" : `${paid.length < o.items.length ? "Partly paid" : "Paid"} ${day(at.date)} from ${at.account}`;
-                return <OrderItems key={o.id} order={o} status={status} off={!at} names={names} set={(i, c) => setDraft((old) => ({ ...old, [i.id]: c }))} />;
+                return <OrderItems key={o.id} order={o} status={status} off={!at} names={names} set={(i, c) => setDraft((old) => ({ ...old, [i.id]: c }))} undo={o.confirmed ? () => pay(o, null) : null} />;
             })}
             {changes.length > 0 && (
                 <div className="form-actions order-save">
@@ -408,6 +430,31 @@ function Orders({ ws }) {
             )}
             {!list.length && <p>{d.orders.length ? "No orders this month." : "No orders yet. Import Amazon's Order History.csv with Import a statement on the Home tab."}</p>}
         </section>
+        </>
+    );
+}
+
+/** One order beside a payment that nearly equals it, with the difference in words. */
+function NearMatch({ o, busy, yes, no }) {
+    const p = o.maybe, off = Math.round((p.amount - (p.refund?.amount ?? 0) - o.total) * 100) / 100;
+    return (
+        <div className="near">
+            <p>
+                <b>Order of {day(o.date)}, {money(o.total)}</b>
+                <small>{o.items[0].name}{o.items.length > 1 && ` and ${o.items.length - 1} more`}</small>
+            </p>
+            <p>
+                <b>Payment of {day(p.date)}, {money(p.amount)}</b>
+                <small>
+                    {p.account}.{p.refund && ` Amazon refunded ${money(p.refund.amount)} on ${day(p.refund.date)}.`}{" "}
+                    {off === 0 ? `${p.refund ? "Together they equal" : "The same as"} the order.` : `${p.refund ? "After that, it is" : "That is"} ${money(Math.abs(off))} ${off < 0 ? "less" : "more"} than the order.`}
+                </small>
+            </p>
+            <div className="form-actions">
+                <button key="yes" type="button" disabled={busy} onClick={yes}>Yes, attach it</button>
+                <button key="no" type="button" className="ghost" disabled={busy} onClick={no}>No</button>
+            </div>
+        </div>
     );
 }
 
