@@ -51,6 +51,9 @@ r.get("/orgs/:id/report", org.report); // monthly and quarterly statement
 // Insights: credit card spending by month, and the AI's monthly summary
 r.get("/orgs/:id/cards", insights.cards); // ?month=
 r.patch("/txns/:id/bill", insights.setBill); // {month} the spending it pays, {counts} expense or transfer
+r.post("/orgs/:id/cards/settle", insights.settle); // {month} correct bills recorded before the app sorted them out
+r.get("/orgs/:id/sort", insights.sortInfo); // ?count= is AI sorting available, and what it costs (app admins)
+r.post("/orgs/:id/sort", importLimiter, insights.sort); // {rows} suggest categories for a statement's entries
 r.get("/orgs/:id/insights", insights.get); // ?month= house owners
 r.post("/orgs/:id/insights", insights.write); // {month} the first one, or a rewrite (one each; app admins any number)
 

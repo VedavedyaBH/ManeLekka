@@ -6,6 +6,7 @@ import { hasRole, ADMIN } from "./accessService.js";
 import { usableAccount } from "./accountService.js";
 import { categoriesFor } from "./categoryService.js";
 import { convert, homeOf } from "./fxService.js";
+import { billsNear, isBill, settleBills } from "./cardService.js";
 
 const KINDS = ["normal", "transfer", "interhouse"];
 const NOTE_MAX = 200;
@@ -44,7 +45,8 @@ export async function createEntry(uid, body) {
     if (!allowed[direction]?.includes(category)) fail(400, "Choose a category");
     // the amount is in the account's currency; a foreign one is stored with its rate and the home-currency amount
     const money = await convert(amount, account.currency, homeOf(orgs, account.orgId), date, body.rate);
-    await db.txn.create({
+    const bill = isBill({ direction, kind, category, note, account });
+    const entry = await db.txn.create({
         data: {
             accountId: account.id,
             date: new Date(date),
@@ -54,9 +56,14 @@ export async function createEntry(uid, body) {
             counterOrgId: counter, // only kept for between-houses entries
             category,
             note: note || null,
+            billFixed: bill && kind === "transfer", // chosen by hand
         },
     });
-    return { ok: true };
+    // a card bill whose purchases are already in the app is not counted again; a purchase can settle a bill added earlier
+    let covered = null;
+    if (bill && kind === "normal") covered = (await settleBills(uid, account, { id: entry.id })).covered[0]?.card ?? null;
+    else if (account.card && direction === "out") await settleBills(uid, account, billsNear(account, date, date));
+    return { ok: true, ...(covered ? { covered } : {}) };
 }
 
 /**

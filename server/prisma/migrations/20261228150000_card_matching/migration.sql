@@ -1,0 +1,6 @@
+-- AlterTable
+ALTER TABLE "Txn" ADD COLUMN     "billFixed" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE "AiUse" ADD COLUMN     "sortCost" DECIMAL(12,6) NOT NULL DEFAULT 0,
+ADD COLUMN     "sorts" INTEGER NOT NULL DEFAULT 0;

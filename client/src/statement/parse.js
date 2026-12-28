@@ -182,8 +182,8 @@ const IFSC_BANKS = {
     AIRP: "Airtel Payments Bank",
 };
 
-// Paying the card bill shows on both statements; counted twice it would double the spend, so these are
-// suggested as transfers (left out of totals). The person can switch any row back.
+// Paying the card bill shows on both statements. On the card's own it is a transfer (left out of totals). On the
+// bank's it is marked as a card bill: the server counts it only when the card's purchases are not in the app.
 const CARD_PAYMENT_IN_CARD = /\b(payment|paymt|pymt|thank ?you|autopay|auto ?debit|bbps|neft|imps|upi)\b/i;
 const CARD_PAYMENT_IN_BANK = /(credit ?card|card ?payment|cc ?(bill|payment|pymt)|autopay.*card|billdesk.*(card|cc)|\bcred\b|hdfc ?card|sbi ?card|icici ?card|amex|card ?bill|\batd\b.*auto ?debit|auto ?debit.*\bcc)/i;
 
@@ -338,7 +338,7 @@ export function cleanNote(text) {
 /**
  * Reads a statement from its positioned text. Returns {kind: "bank" | "card", bank, rows, opening}.
  * Each row: {date, description, amount, direction: "in" | "out", sure, transfer}. `sure` is false when the
- * direction was a guess; `transfer` marks a likely card bill payment.
+ * direction was a guess; `transfer` marks a likely card bill payment or own transfer, `bill` a card bill paid from this account.
  */
 // "IMPS to Vedavedya B H" with holder "vedavedya b h": the other side of a transfer is the holder themselves
 const ownName = (sentence, holder) => {
@@ -476,10 +476,11 @@ export function readStatement(items) {
         const raw = r.description;
         r.original = cleanNote(raw); // the bank's wording without numbers, shown under the sentence for checking
         r.description = describe(raw, r.direction, kind) ?? tidy(r.original);
+        r.bill = kind === "bank" && r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.original); // pays a credit card
         r.transfer =
             kind === "card"
                 ? r.direction === "in" && CARD_PAYMENT_IN_CARD.test(r.original) && !/refund|reversal|cashback/i.test(r.original)
-                : (r.direction === "out" && CARD_PAYMENT_IN_BANK.test(r.original)) || // the bank's words, not our sentence
+                : r.bill || // the bank's words, not our sentence
                   (!!holder && ownName(r.description, holder));
         delete r.balance;
     }

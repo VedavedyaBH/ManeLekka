@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Spend, Trend } from "../components/Charts.jsx";
-import { day, money, moneyIn, rupees } from "../format.js";
+import RowMenu from "../components/RowMenu.jsx";
+import { credit, day, money, rupees, usedSoFar } from "../format.js";
 
 const monthLong = (m) => new Date(m + "-01").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 /** "2026-12" moved by n months. */
@@ -44,14 +45,6 @@ export default function Insights({ ws }) {
         </>
     );
 }
-
-/** US dollars as Claude bills them, with the family's currency next to it: "$0.06 (about ₹5)". */
-const credit = (usd, c) => {
-    const dollars = "$" + usd.toFixed(usd > 0 && usd < 0.1 ? 3 : 2);
-    return c.rate && c.currency !== "USD" ? `${dollars} (about ${moneyIn(Math.round(usd * c.rate * 100) / 100, c.currency)})` : dollars;
-};
-const count = (n) => `${n} ${n === 1 ? "summary" : "summaries"}`;
-const usedSoFar = (c) => !c.total.count ? "nothing yet" : `${credit(c.month.cost, c)} this month for ${count(c.month.count)}, ${credit(c.total.cost, c)} in all`;
 
 // ---- the AI summary -------------------------------------------------------------------------------------------
 
@@ -94,7 +87,7 @@ function Summary({ ws: { sel, month } }) {
         <p className="insight-credit" role="status">
             <small>
                 {used != null && <b>That summary used {credit(used, d.cost)}. </b>}
-                Claude credit used: {usedSoFar(d.cost)}. This covers everyone's summaries and the emailed ones.
+                Claude credit used: {usedSoFar(d.cost)}. This covers everyone's summaries, the emailed ones and sorted imports.
             </small>
         </p>
     );
@@ -146,7 +139,7 @@ function Summary({ ws: { sel, month } }) {
             {d.movers.length > 0 && (
                 <section className="card">
                     <h2>Against your usual month</h2>
-                    <p><small>Each category against its average in the months before. Card bills count in the month they pay for.</small></p>
+                    <p><small>Each category against its average over the earlier months that have it. A month with nothing recorded is left out, not counted as zero.</small></p>
                     <Movers rows={d.movers} />
                 </section>
             )}
@@ -202,7 +195,7 @@ function Movers({ rows }) {
                         <i className={r.change > 0 ? "more" : "less"} style={{ width: (Math.abs(r.change) * 50) / max + "%" }} />
                     </span>
                     <b>{rupees(Math.abs(r.change))} {r.change > 0 ? "more" : "less"}</b>
-                    <small>{rupees(r.amount)} against {rupees(r.typical)}</small>
+                    <small>{rupees(r.amount)} against {rupees(r.typical)}, the average of {r.months} months</small>
                 </div>
             ))}
         </div>
@@ -220,27 +213,28 @@ function Cards({ ws }) {
     if (!d) return <section className="card" aria-busy="true"><p>Loading...</p></section>;
 
     const now = d.months.at(-1);
-    const forNow = d.bills.filter((b) => b.month === month);
-    const change = async (b, body) => {
+    const act = async (path, body, method) => {
         setMsg("");
         try {
-            await api(`/txns/${b.id}/bill`, body, "PATCH");
+            await api(path, body, method);
         } catch (e) {
             setMsg(e.message);
         }
         reload();
+        ws.refresh(); // whether a bill counts changes the totals
     };
     if (!d.months.some((m) => m.card) && !d.bills.length && !d.unlisted)
         return (
             <section className="card">
                 <h2>Credit cards</h2>
-                <p>No credit card spending in these six months. There are two ways to track it:</p>
-                <ul className="insight-list">
-                    <li><b>Only the bill</b><span>Add the payment as an expense in the category Credit card bill. It is counted here in the month whose spending it pays, even if you pay early next month.</span></li>
-                    <li><b>Every purchase</b><span>Add the card as an account of type Credit card in Settings and import its statement. Mark the bill payment as a transfer, so nothing counts twice.</span></li>
-                </ul>
+                <p>
+                    No credit card spending in these six months. Import your bank statement, your card statement, or both, from the Overview.
+                    When both are in, the purchases are counted and the bill that pays for them is not.
+                </p>
             </section>
         );
+    const wrong = d.bills.filter((b) => b.wrong && b.canEdit);
+    const fromBills = now.card - now.purchases;
     return (
         <>
             <section className="card">
@@ -248,23 +242,31 @@ function Cards({ ws }) {
                 <p className="insight-figure">{rupees(now.card)}</p>
                 <p>
                     {now.purchases > 0 && `${rupees(now.purchases)} in purchases on ${d.cardAccounts.join(", ")}. `}
-                    {now.card - now.purchases > 0.5 && `${rupees(now.card - now.purchases)} from card bills that pay for this month. `}
-                    {now.card === 0 && "Nothing yet. If the bill is still to come, it will be counted here when you add it. "}
+                    {fromBills > 0.5 && `${rupees(fromBills)} from card bills whose purchases are not in the app. `}
+                    {now.card === 0 && "No card purchases or uncounted bills for this month so far. "}
                     This is part of your expenses, not on top of them.
                 </p>
-                {d.twice && (
-                    <p className="insight-warn">
-                        This month has {rupees(d.twice.purchases)} of card purchases and {rupees(d.twice.bills)} of card bills, both counted as
-                        expenses. If the bill pays for those purchases, mark it below as a transfer so it is not counted twice.
-                    </p>
-                )}
-                {d.missing > 0 && (
-                    <p className="insight-warn">
-                        {rupees(d.missing)} of card bills for this month are recorded as transfers and no card purchases are entered, so this
-                        spending is in none of your totals. Import the card statement, or count the bill as an expense below.
-                    </p>
-                )}
             </section>
+
+            {wrong.length > 0 && (
+                <section className="card">
+                    <h2>{wrong.length === 1 ? "One card bill needs" : `${wrong.length} card bills need`} correcting</h2>
+                    <ul className="insight-list">
+                        {wrong.map((b) => (
+                            <li key={b.id}>
+                                <b>{money(b.amount)}, paid {day(b.date)}</b>
+                                <span>
+                                    {b.counts
+                                        ? `Counted twice: its purchases are already on ${b.card}.`
+                                        : "Not counted at all: it is saved as a transfer, but its purchases are not in the app."}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                    <p><small>These were saved before the app worked this out by itself. Correcting them changes the expenses of the months they were paid in.</small></p>
+                    <button type="button" onClick={() => act(`/orgs/${sel}/cards/settle`, { month })}>Correct {wrong.length === 1 ? "it" : "them"}</button>
+                </section>
+            )}
 
             <section className="card trend-card">
                 <h2>All expenses, six months</h2>
@@ -289,47 +291,45 @@ function Cards({ ws }) {
 
             <section className="card">
                 <h2>Card bills</h2>
-                <p><small>
-                    A bill paid by the 15th is taken to pay for the month before, a later one for its own month. Change the month if that is wrong.
-                    Changing it never alters the Overview or the Report.
-                </small></p>
+                <p><small>The app works this out by itself: a bill counts only when the purchases it pays for are not in the app.</small></p>
                 {msg && <p className="error">{msg}</p>}
-                {d.bills.map((b) => (
-                    <div className="bill" key={b.id}>
-                        <span className="bill-what">
-                            <b>{money(b.amount)}</b>
-                            <small>Paid {day(b.date)} from {b.account} ({b.holder}). {b.note}</small>
-                        </span>
-                        <label>
-                            <small>Pays for</small>
-                            <select value={b.month} disabled={!b.canEdit} onChange={(e) => change(b, { month: e.target.value === b.guess ? null : e.target.value })}>
-                                {[-2, -1, 0, 1, 2].map((n) => shift(b.date.slice(0, 7), n)).map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}
-                            </select>
-                        </label>
-                        <label>
-                            <small>Counts as</small>
-                            <select
-                                value={b.counts ? "expense" : "transfer"}
-                                disabled={!b.canEdit}
-                                onChange={(e) => {
-                                    const counts = e.target.value === "expense";
-                                    // unlike the month, this one does change the totals
-                                    if (window.confirm(counts
-                                        ? `Count this bill as an expense? Expenses for ${monthLong(b.date.slice(0, 7))} go up by ${money(b.amount)} everywhere.`
-                                        : `Record this bill as a transfer? Expenses for ${monthLong(b.date.slice(0, 7))} go down by ${money(b.amount)} everywhere.`))
-                                        change(b, { counts }).then(ws.refresh);
-                                }}
-                            >
-                                <option value="expense">Expense</option>
-                                <option value="transfer">Transfer</option>
-                            </select>
-                        </label>
-                    </div>
-                ))}
+                {d.bills.map((b) => <Bill key={b.id} b={b} act={act} />)}
                 {!d.bills.length && <p>No card bills to list in these six months.</p>}
                 {d.unlisted > 0 && <p><small>{d.unlisted} more on accounts that share only their totals.</small></p>}
-                {forNow.length === 0 && d.bills.length > 0 && now.purchases === 0 && <p><small>None of these pays for {monthLong(month)}.</small></p>}
             </section>
         </>
+    );
+}
+
+/** One card bill: what it is and how it counts, in words. Corrections are in its menu. */
+function Bill({ b, act }) {
+    const path = `/txns/${b.id}/bill`;
+    const paid = b.date.slice(0, 7);
+    const status = b.counts
+        ? `Counted as ${monthLong(b.month)} spending`
+        : b.card
+          ? `Not counted again: its purchases are on ${b.card}`
+          : "Not counted";
+    return (
+        <div className="bill">
+            <span className="bill-what">
+                <b>{money(b.amount)}</b>
+                <small>Paid {day(b.date)} from {b.account} ({b.holder})</small>
+                <span className={b.counts ? "bill-status" : "bill-status off"}>{status}{b.fixed ? " (your choice)" : ""}</span>
+            </span>
+            {b.canEdit && (
+                <RowMenu
+                    label={`Correct the ${money(b.amount)} bill`}
+                    items={[
+                        ...(b.counts ? [-1, 0].map((n) => shift(paid, n)).filter((m) => m !== b.month) : []).map((m) => [
+                            `It pays for ${monthLong(m)}`,
+                            () => act(path, { month: m === b.guess ? null : m }, "PATCH"),
+                        ]),
+                        b.counts ? ["Do not count it", () => act(path, { counts: false }, "PATCH")] : ["Count it as an expense", () => act(path, { counts: true }, "PATCH")],
+                        b.fixed && ["Let the app decide", () => act(path, { counts: null }, "PATCH")],
+                    ]}
+                />
+            )}
+        </div>
     );
 }

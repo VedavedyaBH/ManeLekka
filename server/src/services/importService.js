@@ -9,6 +9,7 @@ import { usableAccount } from "./accountService.js";
 import { categoriesFor } from "./categoryService.js";
 import { balancesFor } from "./netWorthService.js";
 import { convert, homeOf, rateOn } from "./fxService.js";
+import { billsNear, settleBills } from "./cardService.js";
 
 const MAX_ROWS = 500;
 const NOTE_MAX = 200;
@@ -20,7 +21,8 @@ const KINDS = ["normal", "transfer"]; // between-houses entries are added by han
  * they show as imported and can be removed together. With `closing` {balance, date} (the statement's closing balance,
  * for the account's holder, or anyone on a joint account) the import also anchors the account's balance: from then on
  * it is that balance plus later entries, until a later statement's closing balance. Removing the import removes that.
- * Returns {ok, added, skipped, importId, balance: {closing, date, was} | null}.
+ * Card bills are then settled (cardService): one whose purchases are in the app is not counted again.
+ * Returns {ok, added, skipped, importId, balance: {closing, date, was} | null, bills: {covered, counted}}.
  */
 export async function importEntries(uid, body) {
     const { accountId, rows } = body ?? {};
@@ -67,7 +69,7 @@ export async function importEntries(uid, body) {
     });
 
     const closing = readClosing(body.closing, account.mine);
-    if (!fresh.length && !closing) return { ok: true, added: 0, skipped: clean.length, importId: null, balance: null };
+    if (!fresh.length && !closing) return { ok: true, added: 0, skipped: clean.length, importId: null, balance: null, bills: null };
     // what the app made the balance on the closing date, with these entries but before this statement's balance
     let was = null;
     if (closing) {
@@ -100,12 +102,20 @@ export async function importEntries(uid, body) {
             });
         return b;
     });
+    // this statement's own card bills, and on a card's statement the bills that pay for these purchases
+    let bills = null;
+    if (fresh.length) {
+        const days = fresh.map((r) => r.date).sort();
+        // the entries are saved by now, so a failure here must not look like a failed import
+        bills = await settleBills(uid, account, billsNear(account, days[0], days.at(-1))).catch((e) => (console.error("card bills not settled:", e.message), null));
+    }
     return {
         ok: true,
         added: fresh.length,
         skipped: clean.length - fresh.length,
         importId: batch.id,
         balance: closing ? { closing: closing.balance, date: closing.date, was } : null,
+        bills,
     };
 }
 
@@ -122,10 +132,13 @@ function readClosing(c, mine) {
 export async function removeImport(uid, id) {
     const batch = await db.importBatch.findUnique({ where: { id } });
     if (!batch) fail(404, "That import is already gone");
-    await usableAccount(uid, batch.accountId);
+    const account = await usableAccount(uid, batch.accountId);
+    const span = await db.txn.aggregate({ where: { importId: id }, _min: { date: true }, _max: { date: true } });
     const [{ count }] = await db.$transaction([
         db.txn.deleteMany({ where: { importId: id } }),
         db.importBatch.delete({ where: { id } }),
     ]);
+    // without its purchases, a bill counts as an expense again
+    if (account.card && span._min.date) await settleBills(uid, account, billsNear(account, span._min.date, span._max.date)).catch((e) => console.error("card bills not settled:", e.message));
     return { ok: true, removed: count };
 }
