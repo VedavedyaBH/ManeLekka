@@ -63,9 +63,22 @@ const MAYBE_BILL = {
     ],
 };
 
+const ONE_CYCLE = 31; // a payment that differs from the total due is taken to pay a statement at most this old
+
+/** The statements imported to these cards: [{accountId, from, to, due, left}], newest first; the last import of each counts. */
+async function statementsOf(cards) {
+    const rows = await db.importBatch.findMany({ where: { accountId: { in: cards.map((c) => c.id) }, cardTo: { not: null } }, orderBy: { createdAt: "asc" } });
+    const map = new Map();
+    for (const b of rows) map.set(`${b.accountId} ${+b.cardTo}`, { accountId: b.accountId, from: +b.cardFrom, to: +b.cardTo, due: Number(b.cardDue), left: Number(b.cardDue) });
+    return [...map.values()].sort((a, b) => b.to - a.to);
+}
+
 /**
- * For bills (entries with their account): Map(bill id -> the card account whose purchases it pays, or null when they are
- * not in the app). `family` is every org of the family. The answer is the same whoever asks. A private card only covers
+ * For bills (entries with their account): Map(bill id -> {card, statement} or null when its purchases are not in the app).
+ * First the statement it pays is looked for: the one whose total due is the amount paid, else, when it is clear which card
+ * the bill is for, the newest one before the payment with enough still unpaid. Then the bill is covered when that
+ * statement's purchases are counted, and `statement` = {from, to, due, found, missing} says what the entries in the app
+ * come to and what is missing from its total. Without a statement, `card` is an estimate from the purchases around it. `family` is every org of the family. The answer is the same whoever asks. A private card only covers
  * its holder's own bills: nobody else can see its purchases. Each purchase pays for one bill only, the oldest first, so
  * every bill since the card's first purchase is worked through in order, whichever ones were asked about.
  */
@@ -75,7 +88,7 @@ async function coveredBy(bills, family) {
     if (!cards.length) return result;
     const found = await db.txn.findMany({
         where: { accountId: { in: cards.map((c) => c.id) }, OR: [{ direction: "out", kind: { not: "transfer" } }, { direction: "in" }] },
-        select: { accountId: true, date: true, amount: true, direction: true },
+        select: { accountId: true, date: true, amount: true, direction: true, kind: true },
         orderBy: [{ date: "asc" }, { id: "asc" }],
     });
     const entries = found.map((e) => ({ ...e, date: +e.date, amount: Number(e.amount), left: Number(e.amount) })); // left: not yet paid by a bill
@@ -83,6 +96,8 @@ async function coveredBy(bills, family) {
     if (!purchases.length) return result;
     const start = new Map();
     for (const e of purchases) if (!start.has(e.accountId)) start.set(e.accountId, e.date);
+    const statements = await statementsOf(cards);
+    const within = (s, e) => e.accountId === s.accountId && e.date >= s.from && e.date <= s.to;
     const every = (
         await db.txn.findMany({
             where: { AND: [MAYBE_BILL, { kind: { not: "interhouse" }, date: { gte: new Date(purchases[0].date) }, account: { orgId: { in: family } } }] },
@@ -106,13 +121,40 @@ async function coveredBy(bills, family) {
         }
         const own = list.filter((c) => c.ownerId === t.account.ownerId);
         if (own.length) list = own;
+        const open = statements.filter((s) => s.left > 0 && s.to <= paid && s.to >= paid - CYCLE * DAY && list.some((c) => c.id === s.accountId));
+        const clear = list.length === 1 && (received.length || named.length || cards.length === 1);
+        const s =
+            open.find((o) => Math.abs(o.left - amount) < 1) ?? // bills are often paid rounded to the rupee
+            (clear ? open.find((o) => o.to >= paid - ONE_CYCLE * DAY && o.left >= amount * ENOUGH) : undefined);
+        if (s) {
+            s.left = Math.max(0, s.left - amount);
+            if (s.left < 1) s.left = 0;
+            const bought = purchases.filter((e) => within(s, e));
+            if (!bought.length) continue; // its purchases are not counted, so the bill is
+            const refunds = entries.filter((e) => within(s, e) && e.direction === "in" && e.kind !== "transfer");
+            const found = bought.reduce((n, e) => n + e.amount, 0) - refunds.reduce((n, e) => n + e.amount, 0);
+            const missing = round(s.due - found);
+            const iso = (d) => new Date(d).toISOString().slice(0, 10);
+            if (result.has(t.id))
+                result.set(t.id, {
+                    card: list.find((c) => c.id === s.accountId),
+                    statement: { from: iso(s.from), to: iso(s.to), due: s.due, found: round(found), missing: missing >= 1 ? missing : 0 },
+                });
+            let pay = amount;
+            for (const e of bought) {
+                const n = Math.min(e.left, pay);
+                e.left -= n;
+                pay -= n;
+            }
+            continue;
+        }
         const unpaid = (c) => purchases.filter((e) => e.accountId === c.id && e.left > 0 && e.date <= paid && e.date >= paid - CYCLE * DAY);
         const covering = list
             .map((c) => ({ card: c, sum: unpaid(c).reduce((n, e) => n + e.left, 0) }))
             .filter(({ card, sum }) => start.get(card.id) <= paid - HISTORY * DAY && sum >= amount * ENOUGH)
             .sort((a, b) => Math.abs(a.sum - amount) - Math.abs(b.sum - amount));
         const card = covering[0]?.card ?? null;
-        if (result.has(t.id)) result.set(t.id, card);
+        if (result.has(t.id)) result.set(t.id, card && { card, statement: null });
         let rest = card ? amount : 0;
         for (const e of card ? unpaid(card) : []) {
             const n = Math.min(e.left, rest);
@@ -124,6 +166,8 @@ async function coveredBy(bills, family) {
 }
 
 const familyOf = (orgs, orgId) => below(orgs, rootOf(orgs, orgId).id);
+/** What this person may know about the card behind a bill: a private card of someone else keeps its name and figures. */
+const seenBy = (uid, { card, statement }) => (card.sharing !== "private" || card.ownerId === uid ? { card: card.name, statement } : { card: "a private card", statement: null });
 /** The same rule as usableAccount: whether this person may change entries on the account. */
 const mayEdit = (account, uid, roles) =>
     hasRole(roles, account.orgId, WRITE) &&
@@ -132,7 +176,7 @@ const mayEdit = (account, uid, roles) =>
 /**
  * Records card bills the way they should count: a transfer when their purchases are in the app, else an expense.
  * Only bills on accounts this person may change, and none whose type someone chose. `which` is a Prisma filter on the
- * entries. Returns {covered, counted}: the bills looked at, each [{id, amount, date, card?, changed}].
+ * entries. Returns {covered, counted}: the bills looked at, each [{id, amount, date, card?, statement?, changed}].
  */
 export async function settleBills(uid, { orgs, roles, orgId }, which) {
     const family = familyOf(orgs, orgId);
@@ -142,13 +186,12 @@ export async function settleBills(uid, { orgs, roles, orgId }, which) {
     });
     const bills = rows.filter((t) => isBill(t) && mayEdit(t.account, uid, roles));
     const cards = await coveredBy(bills, family);
-    const seen = (c) => (c.sharing !== "private" || c.ownerId === uid ? c.name : "a private card");
     const out = { covered: [], counted: [] };
     const change = { transfer: [], normal: [] };
     for (const t of bills) {
-        const card = cards.get(t.id), kind = card ? "transfer" : "normal";
+        const by = cards.get(t.id), kind = by ? "transfer" : "normal";
         if (t.kind !== kind) change[kind].push(t.id);
-        out[card ? "covered" : "counted"].push({ id: t.id, amount: Number(t.amount), date: t.date.toISOString().slice(0, 10), changed: t.kind !== kind, ...(card ? { card: seen(card) } : {}) });
+        out[by ? "covered" : "counted"].push({ id: t.id, amount: Number(t.amount), date: t.date.toISOString().slice(0, 10), changed: t.kind !== kind, ...(by ? seenBy(uid, by) : {}) });
     }
     for (const [kind, ids] of Object.entries(change))
         if (ids.length) await db.txn.updateMany({ where: { id: { in: ids }, billFixed: false }, data: { kind } });
@@ -244,7 +287,7 @@ export async function getCards(uid, orgId, month) {
     const bills = inView
         .filter((t) => listable(t.account, uid))
         .map((t) => {
-            const card = cards.get(t.id), counts = t.kind !== "transfer";
+            const by = cards.get(t.id), counts = t.kind !== "transfer";
             return {
                 id: t.id,
                 date: t.date.toISOString().slice(0, 10),
@@ -255,9 +298,9 @@ export async function getCards(uid, orgId, month) {
                 month: billMonth(t),
                 guess: guessMonth(t.date),
                 counts, // recorded as an expense, not as a transfer
-                card: card ? (card.sharing !== "private" || card.ownerId === uid ? card.name : "a private card") : null, // where its purchases are
+                ...(by ? seenBy(uid, by) : { card: null, statement: null }), // where its purchases are, and the statement it pays
                 fixed: t.billFixed, // a person chose
-                wrong: !t.billFixed && counts === !!card, // recorded before the app sorted these out
+                wrong: !t.billFixed && counts === !!by, // recorded before the app sorted these out
                 canEdit: mayEdit(t.account, uid, roles),
             };
         });

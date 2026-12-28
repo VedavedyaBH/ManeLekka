@@ -42,6 +42,7 @@ export default function ImportStatement({ ws, close }) {
     const [accountId, setAccountId] = useState("");
     const [result, setResult] = useState(null);
     const [ai, setAi] = useState(null); // {ready, cost}: cost only for app admins
+    const [paper, setPaper] = useState({ from: null, to: "", due: "" }); // a card statement's period, date and total due
     // on a card statement: whether its purchases or the bill that pays for them count as the expense
     const [count, setCount] = useState(localStorage.cardCount === "bill" ? "bill" : "purchases");
     const [sorting, setSorting] = useState(false);
@@ -86,6 +87,7 @@ export default function ImportStatement({ ws, close }) {
             if (!st.rows.length)
                 throw new Error("No entries found in this file. It may be a scanned image, or a layout this reader doesn't know yet.");
             setFound({ kind: st.kind, bank: st.bank, closing: st.closing });
+            setPaper({ from: st.statement?.from ?? null, to: st.statement?.to ?? "", due: st.statement?.due ?? "" });
             setUseClosing(true);
             setSorted(null);
             const acc = pickAccount(st);
@@ -207,6 +209,7 @@ export default function ImportStatement({ ws, close }) {
                 source: `${found.bank ?? "Bank"} ${found.kind === "card" ? "credit card statement" : "account statement"}`,
                 closing: closing && useClosing ? closing : undefined,
                 count: found.kind === "card" ? count : undefined,
+                statement: onCard && paper.to && Number(paper.due) > 0 ? paper : undefined,
                 rows: chosen.map((r) => ({
                     date: r.date,
                     amount: r.amount,
@@ -406,6 +409,18 @@ export default function ImportStatement({ ws, close }) {
                             <small className="dim">To change your mind later, import the same statement again and pick the other one.</small>
                         </fieldset>
                     )}
+                    {onCard && (
+                        <fieldset className="card-count card-paper">
+                            <legend>Which bill this is</legend>
+                            <label>Statement date<input type="date" value={paper.to} onChange={(e) => setPaper({ ...paper, to: e.target.value })} /></label>
+                            <label>Total due<input type="number" inputMode="decimal" min="0" step="0.01" value={paper.due} onChange={(e) => setPaper({ ...paper, due: e.target.value })} /></label>
+                            <small className="dim">
+                                {paper.to && paper.due
+                                    ? "The app matches your bill payment to this total. Check that both are right."
+                                    : "Not found on this statement. Fill in both from the first page so the app can match your bill payment exactly, or leave them empty and it estimates."}
+                            </small>
+                        </fieldset>
+                    )}
                     {!byBill && ai?.ready && (waiting.length > 0 || sorted) && (
                         <div className="import-ai">
                             {waiting.length > 0 && !sorted && (
@@ -562,6 +577,12 @@ function BillsNote({ bills, byBill }) {
             {bills.covered.length > 0 && (
                 <p>Card {bills.covered.length === 1 ? "bill" : "bills"} not counted again, because the purchases are on {cards}: {list(bills.covered)}.</p>
             )}
+            {bills.covered.filter((b) => b.statement?.missing).map((b) => (
+                <p key={b.id} className="insight-warn">
+                    The {day(b.statement.to)} statement totals {money(b.statement.due)}, but its entries in the app come to {money(b.statement.found)}.{" "}
+                    {money(b.statement.missing)} of it is not in the app.
+                </p>
+            ))}
             {bills.counted.length > 0 && (
                 <p>
                     Card {bills.counted.length === 1 ? "bill" : "bills"} counted as an expense{byBill ? "" : " for now"}: {list(bills.counted)}.{!byBill && ` If you import that card's

@@ -341,6 +341,65 @@ export function cleanNote(text) {
  * direction was a guess; `transfer` marks a likely card bill payment or own transfer, `bill` a card bill paid from this account.
  */
 // "IMPS to Vedavedya B H" with holder "vedavedya b h": the other side of a transfer is the holder themselves
+// A date inside a line of text: "14/10/2026", "14 Oct, 2026", "October 14, 2026".
+const DATES = /\b(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})|\d{1,2}[\s-]?[a-z]{3,9}[\s,'-]*(?:\d{4}|\d{2})|[a-z]{3,9} \d{1,2}, ?\d{4})\b/gi;
+const looseDate = (s) => parseDate(s.replace(/^([a-z]+) (\d{1,2}), ?(\d{4})$/i, "$2 $1 $3").replace(/'/g, ""));
+
+/**
+ * What a card statement prints about itself: {from, to, due}, its period, statement date and total due, each null when it
+ * is not found. A value stands to the right of its label, or under it: the nearest one within three lines.
+ */
+function cardStatement(lines, rows) {
+    const head = lines.filter((l) => l.page <= 2 && !l.cells.some((c) => c.str.trim().length > 70)); // no fine print
+    const flat = head.map((l) => {
+        const at = [];
+        let text = "";
+        for (const w of words(l)) {
+            at.push({ from: text.length, x: w.x, x2: w.x2 });
+            text += `${w.str} `;
+        }
+        const x = (i) => at.findLast((w) => w.from <= i) ?? at[0];
+        return { page: l.page, y: l.y, text, x };
+    });
+    const find = (label, read) => {
+        for (let i = 0; i < flat.length; i++) {
+            const m = flat[i].text.match(label);
+            if (!m) continue;
+            const end = m.index + m[0].length;
+            const right = read(flat[i].text.slice(end));
+            if (right.length) return right;
+            const mid = (flat[i].x(m.index).x + flat[i].x(end - 1).x2) / 2;
+            for (const l of flat.slice(i + 1, i + 4)) {
+                if (l.page !== flat[i].page || flat[i].y - l.y > 45) break;
+                const under = read(l.text).map((v) => ({ ...v, off: Math.abs((l.x(v.at).x + l.x(v.at + v.size - 1).x2) / 2 - mid) }));
+                if (under.length) {
+                    const best = Math.min(...under.map((v) => v.off));
+                    if (best < 70) return under.slice(under.findIndex((v) => v.off === best));
+                    break;
+                }
+            }
+        }
+        return [];
+    };
+    const money = (text) =>
+        [...text.matchAll(/\S+/g)].flatMap((m) => {
+            const a = parseAmount(m[0].replace(/^[C`₹]+(?=\d)/, ""));
+            const credit = a?.mark === "cr" || /^\s*cr\b/i.test(text.slice(m.index + m[0].length));
+            return a ? [{ value: credit ? 0 : a.value, at: m.index, size: m[0].length }] : [];
+        });
+    const dates = (text) => [...text.matchAll(DATES)].flatMap((m) => (looseDate(m[0]) ? [{ value: looseDate(m[0]), at: m.index, size: m[0].length }] : []));
+    const due = find(/total (?:amount |payment )?dues?\b(?! date)/i, money)[0]?.value || null;
+    const cycle = find(/(?:statement|billing) (?:period|cycle)/i, (t) => (dates(t).length > 1 ? dates(t) : [])).slice(0, 2).map((d) => d.value).sort();
+    let [from = null, to = null] = cycle;
+    to ??= find(/(?:statement|billing|bill) (?:generation )?date/i, dates)[0]?.value ?? null;
+    // a date that does not fit the entries was something else
+    const last = rows.map((r) => r.date).sort().at(-1);
+    const days = (a, b) => (new Date(b) - new Date(a)) / 86400000;
+    if (to && last && (to < last || days(last, to) > 45)) from = to = null;
+    if (from && (days(from, to) > 70 || days(from, to) < 5)) from = null;
+    return { from, to, due };
+}
+
 const ownName = (sentence, holder) => {
     const party = sentence.match(/^(?:IMPS|NEFT|RTGS|UPI payment) (?:to|from) ([^:]+)$/i)?.[1]?.trim().toLowerCase();
     return !!party && party.length >= 4 && (party === holder || holder.startsWith(party) || party.startsWith(holder));
@@ -484,5 +543,5 @@ export function readStatement(items) {
                   (!!holder && ownName(r.description, holder));
         delete r.balance;
     }
-    return { kind, bank, rows, opening, closing };
+    return { kind, bank, rows, opening, closing, statement: kind === "card" ? cardStatement(lines, rows) : null };
 }
