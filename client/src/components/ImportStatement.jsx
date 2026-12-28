@@ -2,6 +2,7 @@
 // device (statement/pdf.js and statement/parse.js); neither the file nor its password is uploaded. Every
 // entry found is listed for review, and only the ticked ones are sent, to POST /txns/import. "Sort with AI" is optional
 // and sends the descriptions and amounts (POST /orgs/:id/sort) to suggest categories.
+import { Lines } from "./Loading.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { PasswordField } from "./Form.jsx";
@@ -299,6 +300,7 @@ export default function ImportStatement({ ws, close }) {
                         {result.importId && (
                             <button
                                 className="ghost danger-text"
+                                aria-busy={busy}
                                 disabled={busy}
                                 onClick={async () => {
                                     setBusy(true);
@@ -365,11 +367,11 @@ export default function ImportStatement({ ws, close }) {
                             <p>{locked.message} Card statements usually use the password your bank's email describes, such as part of your name and date of birth.</p>
                             <PasswordField name="pdfPassword" label="PDF password" autoFocus autoComplete="off" />
                             <div className="form-actions">
-                                <button disabled={busy}>Open</button>
+                                <button aria-busy={busy} disabled={busy}>Open</button>
                             </div>
                         </form>
                     )}
-                    {busy && <p className="dim">Reading the statement...</p>}
+                    {busy && <><p className="dim">Reading the statement...</p><Lines /></>}
                     <span className="error">{error}</span>
                     <div className="form-actions">
                         <button className="ghost" onClick={close}>
@@ -454,7 +456,7 @@ export default function ImportStatement({ ws, close }) {
                             {dialog}
                             {waiting.length > 0 && !sorted && (
                                 <>
-                                    <button className="ghost" type="button" disabled={sorting || busy} onClick={sortWithAi}>
+                                    <button className="ghost" type="button" aria-busy={sorting} disabled={sorting || busy} onClick={sortWithAi}>
                                         {sorting ? "Sorting..." : "Sort categories with AI"}
                                     </button>
                                     <small>
@@ -578,7 +580,7 @@ export default function ImportStatement({ ws, close }) {
                     </p>
                     <span className="error">{error}</span>
                     <div className="form-actions">
-                        <button disabled={busy || !chosen.length || !accountId} onClick={save}>
+                        <button aria-busy={busy} disabled={busy || !chosen.length || !accountId} onClick={save}>
                             {busy ? "Adding..." : `Add ${chosen.length} ${chosen.length === 1 ? "entry" : "entries"}`}
                         </button>
                         <button className="ghost" onClick={restart} disabled={busy}>

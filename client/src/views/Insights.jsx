@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Spend, Trend } from "../components/Charts.jsx";
 import NewCategories from "../components/NewCategories.jsx";
+import { Loading } from "../components/Loading.jsx";
 import OrderItems from "../components/OrderItems.jsx";
 import RowMenu from "../components/RowMenu.jsx";
 import { useAiConsent } from "../components/AiConsent.jsx";
@@ -55,7 +56,7 @@ function Summary({ ws: { sel, month } }) {
     const [consent, dialog] = useAiConsent();
     useEffect(() => setMsg(""), [month]);
     if (error) return <p className="error">{error}</p>;
-    if (!d) return <section className="card" aria-busy="true"><p>Loading the figures...</p></section>;
+    if (!d) return <Loading label="Loading the figures" lines={5} />;
 
     const write = async () => {
         const again = d.summary && !d.early;
@@ -95,7 +96,7 @@ function Summary({ ws: { sel, month } }) {
                             Written by AI on {day(d.writtenAt)} from the figures you can see. Check before acting on it.{" "}
                             {d.early ? "The month has ended since, so updating it does not use your rewrite." : left}
                         </small>
-                        {canWrite && <button className="ghost" disabled={working} onClick={write}>{working ? "Writing..." : writeLabel}</button>}
+                        {canWrite && <button className="ghost" aria-busy={working} disabled={working} onClick={write}>{working ? "Writing..." : writeLabel}</button>}
                     </div>
                     {useNote}
                     {msg && <p className="error">{msg}</p>}
@@ -114,7 +115,7 @@ function Summary({ ws: { sel, month } }) {
                     </p>
                     {canWrite && (
                         <>
-                            <button disabled={working} onClick={write}>{working ? "Writing, about half a minute..." : writeLabel}</button>
+                            <button aria-busy={working} disabled={working} onClick={write}>{working ? "Writing, about half a minute..." : writeLabel}</button>
                             <p><small>
                                 Sends this house's totals, category names and largest entries' descriptions to Google's Gemini, with the names and prices of what you ordered from Amazon, if you imported that. Account names, people's names on
                                 accounts and long numbers are left out, but a description can still name a shop or a person.
@@ -200,7 +201,7 @@ function Cards({ ws }) {
     const [by, setBy] = useState("spent");
     const [msg, setMsg] = useState("");
     if (error) return <p className="error">{error}</p>;
-    if (!d) return <section className="card" aria-busy="true"><p>Loading...</p></section>;
+    if (!d) return <Loading label="Loading" lines={5} />;
 
     const now = d.months.at(-1);
     const act = async (path, body, method) => {
@@ -314,7 +315,7 @@ function Orders({ ws }) {
         if (others.length) api(`/orgs/${sel}/sort`).then(setAi).catch(() => {});
     }, [sel, others.length > 0]);
     if (error) return <p className="error">{error}</p>;
-    if (!d) return <section className="card" aria-busy="true"><p>Loading your orders...</p></section>;
+    if (!d) return <Loading label="Loading your orders" lines={5} />;
     const waiting = d.orders.filter((o) => !o.balance && o.items.some((i) => !i.entry)).length;
     const work = async (what, fn) => {
         setBusy(what);
@@ -388,7 +389,7 @@ function Orders({ ws }) {
             </small></p>
             {ai?.ready && others.length > 0 && !sorted && (
                 <div className="ai-sort">
-                    <button type="button" className="ghost" disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort \"Other\" items with AI"}</button>
+                    <button type="button" className="ghost" aria-busy={busy === "sort"} disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort \"Other\" items with AI"}</button>
                     <p><small>
                         Sends the names and prices of {others.length} {others.length === 1 ? "item" : "items"} and your category names to Google's Gemini. You check the result before it is saved.
                         {canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
@@ -412,7 +413,7 @@ function Orders({ ws }) {
             })}
             {changes.length > 0 && (
                 <div className="form-actions order-save">
-                    <button key="save" type="button" disabled={!!busy} onClick={save}>{busy === "save" ? "Saving..." : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}</button>
+                    <button key="save" type="button" aria-busy={busy === "save"} disabled={!!busy} onClick={save}>{busy === "save" ? "Saving..." : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}</button>
                     <button key="cancel" type="button" className="ghost" disabled={!!busy} onClick={() => (setDraft({}), setSorted(null))}>Cancel</button>
                 </div>
             )}

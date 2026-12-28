@@ -1,6 +1,7 @@
 // The printable report: the income statement for this month and this quarter side by side, then the balance
 // sheet at the end of each. "Mine" (ws.scope) narrows both to the accounts the user holds.
 import { Legend, Trend } from "../components/Charts.jsx";
+import { Loading } from "../components/Loading.jsx";
 import { money, day, change } from "../format.js";
 
 function Statement({ r, name }) {
@@ -180,7 +181,7 @@ function BalanceTable({ b, mine }) {
 }
 
 export default function ReportView({ ws }) {
-    if (!ws.report) return null;
+    if (!ws.report) return ws.error ? null : <Loading label="Loading the report" lines={8} />;
     return (
         <>
             <p className="actions">

@@ -44,6 +44,7 @@ export function PasswordField({ name, label, value, autoFocus, autoComplete }) {
 export default function Form({ fields, action, onSubmit, toggle, onCancel }) {
     const [error, setError] = useState("");
     const [open, setOpen] = useState(!toggle);
+    const [busy, setBusy] = useState(false);
     if (!open)
         return (
             <button className="ghost reveal" onClick={() => setOpen(true)}>
@@ -54,6 +55,8 @@ export default function Form({ fields, action, onSubmit, toggle, onCancel }) {
         <form
             onSubmit={async (e) => {
                 e.preventDefault();
+                if (busy) return; // Enter pressed again while it is being saved
+                setBusy(true);
                 const form = e.target;
                 setError("");
                 try {
@@ -63,6 +66,7 @@ export default function Form({ fields, action, onSubmit, toggle, onCancel }) {
                 } catch (x) {
                     setError(x.message);
                 }
+                setBusy(false);
             }}
         >
             {fields.map(([name, label, options, type, value], i) =>
@@ -96,7 +100,7 @@ export default function Form({ fields, action, onSubmit, toggle, onCancel }) {
                 ),
             )}
             <div className="form-actions">
-                <button>{action}</button>
+                <button aria-busy={busy} disabled={busy}>{action}</button>
                 {(toggle || onCancel) && (
                     <button
                         type="button"

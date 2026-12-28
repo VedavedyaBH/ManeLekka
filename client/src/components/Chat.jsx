@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { day, money, moneyIn, rupees } from "../format.js";
 import { findAccount, parseEntry } from "../quickAdd.js";
+import { Dots } from "./Loading.jsx";
 import DraftCard, { coveredNote } from "./DraftCard.jsx";
 
 const QUESTION = /\?\s*$|^\s*(where|what|how|why|when|which|who|show|compare|did|do|is|are|am|can|list|tell)\b/i;
@@ -154,7 +155,7 @@ export default function Chat({ ws }) {
                                 ))}
                         </div>
                     ))}
-                    {busy && <div className="bubble bot"><p className="dim" role="status">Looking...</p></div>}
+                    {busy && <div className="bubble bot"><Dots label="Looking it up" /></div>}
                 </div>
             )}
             {msgs.length === 0 && (

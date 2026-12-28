@@ -48,7 +48,7 @@ function TrendCard({ ws }) {
                     </button>
                 ))}
             </div>
-            {error ? <p className="error">{error}</p> : series ? <Trend history={series} owner={owner} /> : <div className="chart" aria-busy="true" />}
+            {error ? <p className="error">{error}</p> : series ? <Trend history={series} owner={owner} /> : <div className="chart bone" role="status" aria-label="Loading the chart" />}
         </section>
     );
 }
@@ -195,15 +195,18 @@ function EntryDetails({ t, ws, close }) {
     const [accountId, setAccountId] = useState(t.accountId);
     const accounts = ws.data.accounts.filter((a) => a.usable || a.id === t.accountId);
     const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
     const names = ws.data.categories[t.direction] || [];
     const save = async (e) => {
         e.preventDefault();
         setError("");
+        setBusy(true);
         try {
             await ws.send(`/txns/${t.id}`, { date, accountId, category, note }, "PATCH");
             close();
         } catch (err) {
             setError(err.message);
+            setBusy(false);
         }
     };
     if (editing)
@@ -217,7 +220,7 @@ function EntryDetails({ t, ws, close }) {
                         <button key="cancel" type="button" className="ghost" onClick={() => setEditing(false)}>
                             Cancel
                         </button>
-                        <button key="save" type="submit" form="edit-entry">
+                        <button key="save" type="submit" form="edit-entry" aria-busy={busy} disabled={busy}>
                             Save
                         </button>
                     </>

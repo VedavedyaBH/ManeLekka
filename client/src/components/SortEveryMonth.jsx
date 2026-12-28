@@ -1,5 +1,6 @@
 // Sorts the expenses under Other in every month at once, those this person may change. The AI's answers of more than 70% confidence are
 // applied straight away, new categories included. What was changed is kept on this device first, so it can be undone.
+import { Lines } from "./Loading.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAiConsent } from "./AiConsent.jsx";
@@ -79,7 +80,7 @@ export default function SortEveryMonth({ ws, close }) {
                 <>
                     {run && <button key="undo" type="button" className="ghost danger-text" disabled={!!busy} onClick={undo}>Undo</button>}
                     <button key="close" type="button" className="ghost" disabled={!!busy} onClick={close}>{done ? "Done" : "Cancel"}</button>
-                    {!done && <button key="go" type="button" disabled={!!busy || !info?.ready || !info.readable} onClick={start}>{busy ? "Working..." : "Sort them all"}</button>}
+                    {!done && <button key="go" type="button" aria-busy={!!busy} disabled={!!busy || !info?.ready || !info.readable} onClick={start}>{busy ? "Working..." : "Sort them all"}</button>}
                 </>
             }
         >
@@ -95,7 +96,7 @@ export default function SortEveryMonth({ ws, close }) {
                     </ul>
                 </>
             ) : !info ? (
-                !error && <p>Counting...</p>
+                !error && <Lines label="Counting" />
             ) : (
                 <>
                     <p>

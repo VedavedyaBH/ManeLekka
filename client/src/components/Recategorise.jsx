@@ -66,11 +66,11 @@ export default function Recategorise({ ws, entries, from, skipped, close }) {
                 <>
                     <button key="cancel" type="button" className="ghost" onClick={close}>Cancel</button>
                     {rows ? (
-                        <button key="save" type="button" disabled={!!busy || !chosen.length} onClick={save}>
+                        <button key="save" type="button" aria-busy={!!busy} disabled={!!busy || !chosen.length} onClick={save}>
                             {busy ? "Saving..." : `Change ${chosen.length} ${chosen.length === 1 ? "entry" : "entries"}`}
                         </button>
                     ) : (
-                        <button key="sort" type="button" disabled={!!busy || !ai?.ready || !list.length} onClick={suggest}>
+                        <button key="sort" type="button" aria-busy={!!busy} disabled={!!busy || !ai?.ready || !list.length} onClick={suggest}>
                             {busy ? "Sorting..." : "Suggest categories"}
                         </button>
                     )}

@@ -1,6 +1,7 @@
 // Import Amazon orders: the file was read on this device (statement/orders.js). Each order is matched to its payment in the
 // app and divides it between the categories of its items, so nothing is added to the expenses, unless the person asks
 // for that for orders without a payment. "Sort with AI" is optional and sends item names.
+import { Lines } from "./Loading.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 import { day, money } from "../format.js";
@@ -115,7 +116,7 @@ export default function ImportOrders({ ws, file, close }) {
                 {error && <p className="error">{error}</p>}
                 <div className="form-actions">
                     <button key="done" type="button" onClick={close}>Done</button>
-                    {result.batch && !result.undone && <button key="undo" type="button" className="ghost danger-text" disabled={!!busy} onClick={undo}>Undo this import</button>}
+                    {result.batch && !result.undone && <button key="undo" type="button" className="ghost danger-text" aria-busy={!!busy} disabled={!!busy} onClick={undo}>Undo this import</button>}
                 </div>
             </div>
         );
@@ -124,7 +125,7 @@ export default function ImportOrders({ ws, file, close }) {
             <h2>Amazon orders</h2>
             <p>The file was read on this device. Only order numbers, dates, item names and prices are saved, never your addresses or card numbers. Only you will see the items.</p>
             <label className="orders-from">Orders since<input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-            {!all.length ? <p>No orders since then.</p> : !state ? !error && <p className="dim">Looking for their payments...</p> : !list.length ? <p>All {orders(all.length)} are in the app already.</p> : (
+            {!all.length ? <p>No orders since then.</p> : !state ? !error && <Lines label="Looking for their payments" /> : !list.length ? <p>All {orders(all.length)} are in the app already.</p> : (
                 <>
                     <p role="status">
                         <b>{orders(list.length)}, {money(list.reduce((n, o) => n + o.total, 0))}.</b> {matched} {matched === 1 ? "has its" : "have their"} payment in the app
@@ -155,7 +156,7 @@ export default function ImportOrders({ ws, file, close }) {
                     {ai?.ready && !sorted && (
                         <div className="ai-sort">
                             {dialog}
-                            <button type="button" className="ghost" disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort items with AI"}</button>
+                            <button type="button" className="ghost" aria-busy={busy === "sort"} disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort items with AI"}</button>
                             <p className="dim"><small>
                                 Sends {count} item names, their prices and your category names to Google's Gemini.{products.length > MAX_SORT && ` There are ${products.length} items, so this takes the first ${MAX_SORT}.`}
                                 {data.canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
@@ -177,7 +178,7 @@ export default function ImportOrders({ ws, file, close }) {
             )}
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
-                {state && list.length > 0 && <button key="save" type="button" disabled={!!busy || (rest === "expense" && !accountId)} onClick={save}>{busy === "save" ? "Saving..." : `Save ${orders(list.length)}`}</button>}
+                {state && list.length > 0 && <button key="save" type="button" aria-busy={busy === "save"} disabled={!!busy || (rest === "expense" && !accountId)} onClick={save}>{busy === "save" ? "Saving..." : `Save ${orders(list.length)}`}</button>}
                 <button key="cancel" type="button" className="ghost" onClick={close}>Cancel</button>
             </div>
         </div>

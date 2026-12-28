@@ -4,6 +4,7 @@
 //   Borrowings     = the amount owed at the start - repayments in their category + new borrowing
 //   Net assets (book value) = cash and bank + investments - borrowings
 // The figures come from the server (netWorthService); this screen only lays them out and edits the inputs.
+import { Loading } from "../components/Loading.jsx";
 import Form from "../components/Form.jsx";
 import RowMenu from "../components/RowMenu.jsx";
 import { day, money, moneyIn, rupees, homeCurrency } from "../format.js";
@@ -187,7 +188,7 @@ function Unlinked({ sheet, onLink }) {
 export default function BalanceSheet({ ws }) {
     const { sheet } = ws;
     const [prefill, setPrefill] = useState(null);
-    if (!sheet) return <p className="dim">Loading the balance sheet…</p>;
+    if (!sheet) return <Loading label="Loading the balance sheet" lines={6} />;
     const mine = sheet.scope === "mine";
     return (
         <>

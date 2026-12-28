@@ -39,7 +39,12 @@ export function useAiConsent() {
         answer(yes);
         setAnswer(null);
     };
-    const agree = () => api("/me/ai-consent", { agree: true }).then(() => close(true), (e) => setError(e.message));
+    const [busy, setBusy] = useState(false);
+    const agree = async () => {
+        setBusy(true);
+        await api("/me/ai-consent", { agree: true }).then(() => close(true), (e) => setError(e.message));
+        setBusy(false);
+    };
     const dialog = answer && (
         <Modal
             title="Send this to Google's Gemini?"
@@ -47,7 +52,7 @@ export function useAiConsent() {
             footer={
                 <>
                     <button type="button" className="ghost" onClick={() => close(false)}>Not now</button>
-                    <button type="button" onClick={agree}>I agree</button>
+                    <button type="button" aria-busy={busy} disabled={busy} onClick={agree}>I agree</button>
                 </>
             }
         >

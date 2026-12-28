@@ -22,6 +22,7 @@ export function useWorkspace(enabled) {
     const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
     const [view, setView] = useState(VIEWS[0]);
     const [error, setError] = useState("");
+    const [loaded, setLoaded] = useState(false); // the first load has finished, well or not
 
     /**
      * Reloads the tree and the data for the selected org. On first load it picks the user's own group,
@@ -52,6 +53,7 @@ export function useWorkspace(enabled) {
             setReport();
             setError(e.message);
         }
+        setLoaded(true);
     };
     useEffect(() => {
         if (enabled) {
@@ -92,6 +94,7 @@ export function useWorkspace(enabled) {
         setMonth,
         view,
         setView,
+        loaded,
         error,
         setError,
         send,

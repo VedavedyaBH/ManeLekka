@@ -7,13 +7,13 @@ import { rupees } from "../format.js";
 export default function NewCategories({ ws, ideas, use }) {
     const [names, setNames] = useState({});
     const [done, setDone] = useState({}); // position -> the name it was added as
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState(null); // the position of the one being added
     const [error, setError] = useState("");
     if (!ideas?.length) return null;
     const add = async (idea, i) => {
         const name = (names[i] ?? idea.name).replace(/\s+/g, " ").trim();
         if (!name) return;
-        setBusy(true);
+        setBusy(i);
         setError("");
         try {
             await ws.send(`/orgs/${ws.sel}/categories`, { name, direction: idea.direction });
@@ -22,7 +22,7 @@ export default function NewCategories({ ws, ideas, use }) {
         } catch (e) {
             setError(e.message);
         }
-        setBusy(false);
+        setBusy(null);
     };
     return (
         <div className="new-cats">
@@ -34,7 +34,7 @@ export default function NewCategories({ ws, ideas, use }) {
                     ) : (
                         <>
                             <input aria-label="Category name" value={names[i] ?? x.name} maxLength={40} onChange={(e) => setNames((n) => ({ ...n, [i]: e.target.value }))} />
-                            <button type="button" className="ghost" disabled={busy} onClick={() => add(x, i)}>Add and use it</button>
+                            <button type="button" className="ghost" aria-busy={busy === i} disabled={busy !== null} onClick={() => add(x, i)}>Add and use it</button>
                             <small className="dim">
                                 {x.count} similar {x.direction === "in" ? "income entries" : "expenses"} with no category of their own, {rupees(x.amount)} over {x.months} {x.months === 1 ? "month" : "months"}.
                             </small>

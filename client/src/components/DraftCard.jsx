@@ -97,7 +97,7 @@ export default function DraftCard({ draft, data, usable, onSave, onCancel }) {
                 <input value={v.note} onChange={set("note")} maxLength={200} placeholder="Optional, e.g. vegetables from the market" />
             </label>
             <div className="wide draft-actions">
-                <button disabled={busy}>Save {v.direction === "in" ? "income" : "expense"}</button>
+                <button aria-busy={busy} disabled={busy}>Save {v.direction === "in" ? "income" : "expense"}</button>
                 <button type="button" className="ghost" onClick={onCancel}>
                     Not now
                 </button>

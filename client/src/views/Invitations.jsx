@@ -1,6 +1,7 @@
 // App admins only (ADMIN_EMAILS on the server): invite requests from the landing page.
 // Approve creates a personal one-time code for that email, emails it when Gmail is set up,
 // and shows it here once so you can also send it yourself.
+import { Loading } from "../components/Loading.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import RowMenu from "../components/RowMenu.jsx";
@@ -15,7 +16,7 @@ export default function Invitations({ ws }) {
     useEffect(() => {
         load();
     }, []);
-    if (!list) return <p>Loading invitations...</p>;
+    if (!list) return <Loading label="Loading invitations" />;
 
     const approve = (r) =>
         ws.confirmDo(
