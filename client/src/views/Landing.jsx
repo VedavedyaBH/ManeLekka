@@ -5,6 +5,7 @@
 // Look: full-width tiles that alternate light and dark, one blue for everything clickable (landing.css).
 import { useEffect, useRef, useState } from "react";
 import Form from "../components/Form.jsx";
+import Logo from "../components/Logo.jsx";
 import { api } from "../api.js";
 
 const STILLS = ["import", "smart", "balance"]; // sections shown with a picture instead of a clip
@@ -173,15 +174,6 @@ function Tile({ b, tone }) {
     );
 }
 
-/** The house from the app's icon, in the colour of the text around it. */
-function Mark() {
-    return (
-        <svg viewBox="8 8 48 48" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M10 31 32 12l22 19M17 30v22h30V30" />
-        </svg>
-    );
-}
-
 /**
  * Section animations: elements marked .lp-reveal fade and slide in when they scroll into view.
  * In-page links scroll smoothly and replay the target section's animation.
@@ -288,7 +280,7 @@ export default function Landing({ onSignIn }) {
             <header className="lp-nav" id="top">
                 <div className="lp-nav-in">
                     <a className="lp-logo" href="#top" aria-label="ManeLekka, top of the page">
-                        <Mark />
+                        <Logo size={28} />
                     </a>
                     <nav id="lp-links" className={menu ? "lp-links open" : "lp-links"} aria-label="Sections" onClick={() => setMenu(false)}>
                         {LINKS.map((b) => (
@@ -411,7 +403,10 @@ export default function Landing({ onSignIn }) {
 
             <footer className="lp-foot">
                 <div className="lp-wrap lp-foot-in">
-                    <span>ManeLekka</span>
+                    <span className="lp-foot-name">
+                        <Logo size={22} />
+                        ManeLekka
+                    </span>
                     <span>Household accounts, run like a company group.</span>
                 </div>
             </footer>

@@ -1,8 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" fill="#1c1c1e"/>
-  <g transform="translate(9.6 10.4) scale(0.7)">
-    <path d="M10 31 32 12l22 19" fill="none" stroke="#4da3ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M16 29v23h32V29" fill="#4da3ff"/>
-    <path d="M25 33h14M25 39h14M30 33c6 0 6 6 0 6h-4l10 9" fill="none" stroke="#1c1c1e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="212 129 600 600">
+  <title>ManeLekka</title>
+  <rect x="212" y="129" width="600" height="600" fill="#fff"/>
+  <path fill="#1d1d1f" d="M511 261 580 319H557V333L511 296 393 396V570H464C456 573 451 582 451 597H346V570H366V420L340 440 325 419 393 362V300H430V330ZM468 403H505V519H468ZM417 449H454V519H417ZM418 532H497L488 550H433C425 550 418 544 418 536ZM511 533 536 580H549C555 580 559 585 559 591V597H464V591C464 585 468 580 474 580H488Z"/>
+  <path fill="#0066cc" d="M621 293H658V394L621 433ZM570 332H607V449L589 469 570 454ZM519 367H556V445L519 482ZM671 398 699 420 684 440 658 420V570H678V597H573C573 582 568 573 560 570H621V476L607 490V519H570V493L556 481V519H519V501L556 462 590 487ZM528 532H607V536C607 544 601 550 593 550H537Z"/>
 </svg>

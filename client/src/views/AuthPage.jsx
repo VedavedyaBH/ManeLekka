@@ -3,6 +3,7 @@
 // code from an approved invite request) and creates the user's own family group.
 import { useState } from "react";
 import Form from "../components/Form.jsx";
+import Logo from "../components/Logo.jsx";
 import { api, saveToken } from "../api.js";
 
 const SCREENS = {
@@ -48,6 +49,7 @@ export default function AuthPage({ start = "signin", onDone, onBack }) {
 
             <main className="lp-auth-main">
                 <section className="lp-auth-card" key={screen}>
+                    <Logo size={64} />
                     <h1>{title}</h1>
                     <p className="lp-sub">{sub}</p>
 
