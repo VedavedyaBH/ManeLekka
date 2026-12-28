@@ -113,21 +113,21 @@ const quarterName = (key) => {
 };
 const dayName = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-const TD = 'style="padding:6px 0;border-bottom:1px solid #e6ecea"';
-const TDR = 'style="padding:6px 0;border-bottom:1px solid #e6ecea;text-align:right;white-space:nowrap"';
+const TD = 'style="padding:6px 0;border-bottom:1px solid #e0e0e3"';
+const TDR = 'style="padding:6px 0;border-bottom:1px solid #e0e0e3;text-align:right;white-space:nowrap"';
 const row = (name, amount, strong, indent) =>
-    `<tr><td ${TD}>${indent ? '<span style="display:inline-block;width:16px"></span><span style="color:#5b6b67">' + esc(name) + "</span>" : strong ? `<b>${esc(name)}</b>` : esc(name)}</td>` +
-    `<td ${TDR}>${strong ? `<b>${inr(amount)}</b>` : indent ? `<span style="color:#5b6b67">${inr(amount)}</span>` : inr(amount)}</td></tr>`;
-const sub = (t) => `<tr><td colspan="2" style="padding:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5b6b67">${esc(t)}</td></tr>`;
+    `<tr><td ${TD}>${indent ? '<span style="display:inline-block;width:16px"></span><span style="color:#5f5f64">' + esc(name) + "</span>" : strong ? `<b>${esc(name)}</b>` : esc(name)}</td>` +
+    `<td ${TDR}>${strong ? `<b>${inr(amount)}</b>` : indent ? `<span style="color:#5f5f64">${inr(amount)}</span>` : inr(amount)}</td></tr>`;
+const sub = (t) => `<tr><td colspan="2" style="padding:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5f5f64">${esc(t)}</td></tr>`;
 const table = (rows) => `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 16px">${rows.join("")}</table>`;
-const h3 = (t) => `<h3 style="margin:18px 0 4px;font-size:15px;color:#1f5f52">${esc(t)}</h3>`;
+const h3 = (t) => `<h3 style="margin:18px 0 4px;font-size:15px;color:#0066cc">${esc(t)}</h3>`;
 
 /** One statement (a month or a quarter) of one org, as HTML and plain text. */
 function render(t, part, balance, title, owner) {
     home = t.currency;
     const lines = (dir) => part.lines.filter((l) => l.direction === dir).sort((a, b) => b.amount - a.amount);
     const html = [`<h2 style="margin:28px 0 2px;font-size:18px">${esc(t.name)}${t.scope === "mine" ? " (your accounts)" : ""}</h2>`,
-        `<p style="margin:0 0 8px;color:#5b6b67;font-size:13px">${esc(title)}</p>`];
+        `<p style="margin:0 0 8px;color:#5f5f64;font-size:13px">${esc(title)}</p>`];
     const text = [`${t.name}${t.scope === "mine" ? " (your accounts)" : ""}: ${title}`];
     html.push(h3(owner || t.scope === "mine" ? "Income statement" : "Expenses"));
     const rows = [];
@@ -167,14 +167,14 @@ function renderInsight(t, a, title) {
     const item = (x, extra = "") => `<li style="margin:0 0 8px"><b>${esc(x.title)}.</b> ${esc(x.detail)}${extra}</li>`;
     const saves = (x) => (x.saving ? ` Could save about ${whole(x.saving)} a month.` : "");
     const html =
-        `<div style="margin:24px 0 0;padding:16px 18px;background:#eef6f3;border-radius:12px;font-size:14px;line-height:1.55">` +
-        `<p style="margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#1f5f52">${esc(t.name)}, ${esc(title)}: AI summary</p>` +
+        `<div style="margin:24px 0 0;padding:16px 18px;background:#f5f5f7;border-radius:12px;font-size:14px;line-height:1.55">` +
+        `<p style="margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#0066cc">${esc(t.name)}, ${esc(title)}: AI summary</p>` +
         `<h2 style="margin:4px 0 8px;font-size:20px">${esc(a.title)}</h2>` +
         `<p style="margin:0 0 8px"><b>${esc(a.headline)}</b></p><p style="margin:0 0 12px">${esc(a.story)}</p>` +
-        (a.highlights.length ? `<p style="margin:0 0 4px;color:#1f5f52"><b>What stood out</b></p><ul style="margin:0 0 12px;padding-left:18px">${a.highlights.map((x) => item(x)).join("")}</ul>` : "") +
-        (a.tips.length ? `<p style="margin:0 0 4px;color:#1f5f52"><b>Worth trying</b></p><ul style="margin:0 0 12px;padding-left:18px">${a.tips.map((x) => item(x, `<span style="color:#1f5f52">${esc(saves(x))}</span>`)).join("")}</ul>` : "") +
+        (a.highlights.length ? `<p style="margin:0 0 4px;color:#0066cc"><b>What stood out</b></p><ul style="margin:0 0 12px;padding-left:18px">${a.highlights.map((x) => item(x)).join("")}</ul>` : "") +
+        (a.tips.length ? `<p style="margin:0 0 4px;color:#0066cc"><b>Worth trying</b></p><ul style="margin:0 0 12px;padding-left:18px">${a.tips.map((x) => item(x, `<span style="color:#0066cc">${esc(saves(x))}</span>`)).join("")}</ul>` : "") +
         `<p style="margin:0"><b>Next month's challenge:</b> ${esc(a.challenge)}</p>` +
-        `<p style="margin:12px 0 0;color:#5b6b67;font-size:12px">Written by AI from your figures, so check before acting on it. Card bills count in the month they pay for, so expenses here can differ from the statement below.</p></div>`;
+        `<p style="margin:12px 0 0;color:#5f5f64;font-size:12px">Written by AI from your figures, so check before acting on it. Card bills count in the month they pay for, so expenses here can differ from the statement below.</p></div>`;
     const text = [
         `${t.name}, ${title}: ${a.title} (AI summary)`,
         `  ${a.headline}`,
@@ -214,12 +214,12 @@ function subjectFor(periods) {
 function compose(user, parts) {
     const link = config.appUrl ? `<p style="font-size:13px"><a href="${esc(config.appUrl)}">Open ManeLekka</a> for the details.</p>` : "";
     const html =
-        `<div style="font-family:Arial,Helvetica,sans-serif;color:#17211f;max-width:620px;margin:0 auto">` +
-        `<p style="color:#1f8f74;font-weight:700;font-size:16px;margin:0">ManeLekka</p>` +
+        `<div style="font-family:Arial,Helvetica,sans-serif;color:#1d1d1f;max-width:620px;margin:0 auto">` +
+        `<p style="color:#0066cc;font-weight:700;font-size:16px;margin:0">ManeLekka</p>` +
         `<p>Hi ${esc(label(user))}, here is your statement.</p>` +
         parts.map((p) => p.html).join("") +
         link +
-        `<p style="color:#5b6b67;font-size:12px;margin-top:24px">You get this because statements by email are on in your ManeLekka Settings. ` +
+        `<p style="color:#5f5f64;font-size:12px;margin-top:24px">You get this because statements by email are on in your ManeLekka Settings. ` +
         `Turn them off or change the day there.</p></div>`;
     const text =
         `Hi ${label(user)}, here is your statement.\n\n` +
