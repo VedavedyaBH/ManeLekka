@@ -18,7 +18,7 @@ Register with the invite code and a password of 10+ characters. To add a second 
 | `hooks/useWorkspace.js` | Shared state: org tree, selected org, month, view, loaded data, and `send` / `confirmDo` |
 | `views/` | `AuthPage`, `Overview`, `ReportView`, `Settings` (its cards are in `views/settings/sections.jsx`) |
 | `components/` | `Form`, `Tree`, `AccountRow`, `Header`, `Charts` |
-| `styles.css` | All styling: teal dark theme, square tiles, print rules for the report |
+| `styles.css` | All styling: neutral dark and light themes with one blue, square tiles, print rules for the report |
 
 ## How it works
 The server decides what each user may see and do, and sends flags such as `canAdd`, `canManage` and `superOwner`. The screens only show or hide things from those flags, so changing a rule means changing the server.

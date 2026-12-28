@@ -9,7 +9,7 @@ export function applyTheme(theme = getTheme()) {
     const light = theme === "light" || (theme === "system" && !!media?.matches);
     if (light) document.documentElement.dataset.theme = "light";
     else delete document.documentElement.dataset.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f9fcfb" : "#0a1211");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#fbfbfd" : "#161618");
 }
 
 export function setTheme(theme) {
