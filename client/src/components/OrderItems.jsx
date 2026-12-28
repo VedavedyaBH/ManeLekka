@@ -1,8 +1,8 @@
 // One shop order that opens to show its items, each with a category to choose. Used by the import review and by Insights.
 import { day, money } from "../format.js";
 
-/** order: {number, date, total, items: [{id, name, quantity, amount, category}]}; set(item, category) saves a choice. */
-export default function OrderItems({ order, status, off, names, set }) {
+/** order: {number, date, total, items: [{id, name, quantity, amount, category}]}; set(item, category) saves a choice; undo takes off a payment the person confirmed. */
+export default function OrderItems({ order, status, off, names, set, undo }) {
     return (
         <details className="order">
             <summary>
@@ -27,6 +27,7 @@ export default function OrderItems({ order, status, off, names, set }) {
                     </li>
                 ))}
             </ul>
+            {undo && <button type="button" className="ghost order-undo" onClick={undo}>This is not its payment</button>}
         </details>
     );
 }

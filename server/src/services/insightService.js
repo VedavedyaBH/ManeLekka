@@ -62,8 +62,13 @@ async function figures(uid, orgId, month) {
 async function ordersFor(uid, month, s) {
     const items = await db.orderItem.findMany({
         where: { order: { userId: uid }, txn: { AND: [s.where, { direction: "out" }] } },
-        select: { name: true, quantity: true, amount: true, category: true, orderId: true, txn: { select: { date: true } } },
+        select: { name: true, quantity: true, amount: true, category: true, orderId: true, txnId: true, txn: { select: { date: true, amount: true } } },
     });
+    // charged less than the items come to (a discount): count what was paid
+    for (const rows of Map.groupBy(items, (i) => i.txnId).values()) {
+        const sum = rows.reduce((n, i) => n + Number(i.amount), 0), paid = Number(rows[0].txn.amount);
+        if (sum - paid >= 1) for (const i of rows) i.amount = (Number(i.amount) * paid) / sum;
+    }
     const at = (i) => i.txn.date.toISOString().slice(0, 7);
     const now = items.filter((i) => at(i) === month);
     if (!now.length) return null;
