@@ -1,3 +1,4 @@
+import Logo from "./Logo.jsx";
 import { useEffect, useState } from "react";
 import { logout } from "../api.js";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../pwa.js";
@@ -28,7 +29,7 @@ export default function Header({ title, views, view, setView, me, role, admin })
     return (
         <header>
             <strong className="brand">
-                <img src="/favicon.svg" alt="" width="20" height="20" />
+                <Logo size={26} />
                 ManeLekka
             </strong>
             {title && <span className="family">{title}</span>}

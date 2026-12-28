@@ -1,7 +1,7 @@
 /* The signed-out pages (Landing.jsx, AuthPage.jsx): always light, apart from the app's theme.
    Full-width tiles alternate white, parchment and near-black; the change of colour is the divider. One blue marks
    everything clickable. No gradients, and one shadow, only under pictures of the app. */
-.lp{--blue:#0066cc;--focus:#0071e3;--sky:#2997ff;--ink:#1d1d1f;--dim:#333;--line:#e0e0e0;--parchment:#f5f5f7;--tile:#272729;
+.lp{--blue:#0066cc;--focus:#0071e3;--sky:#2997ff;--ink:#1d1d1f;--dim:#333;--line:#e0e0e0;--parchment:#f5f5f7;--tile:#272729;--logo:#0066cc;
 background:#fff;color:var(--ink);min-height:100vh;overflow-x:clip;font:400 17px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;letter-spacing:-.022em;-webkit-font-smoothing:antialiased}
 .lp-wrap{max-width:1068px;margin:0 auto;padding:0 22px}
 .lp a{color:inherit;text-decoration:none}
@@ -25,6 +25,7 @@ background:#fff;color:var(--ink);min-height:100vh;overflow-x:clip;font:400 17px/
 /* the thin black bar, then the frosted one that stays in view */
 .lp .lp-nav{display:block;position:relative;top:auto;padding:0;border:0;background:#000;color:#fff;z-index:21}
 .lp-nav-in{display:flex;align-items:center;gap:20px;height:44px;max-width:1068px;margin:0 auto;padding:0 22px;font-size:12px;letter-spacing:-.01em}
+.lp-nav{--logo:#2997ff}
 .lp-logo{display:inline-flex;align-items:center;min-height:44px}
 .lp-links{display:flex;justify-content:center;gap:clamp(14px,2.2vw,28px);flex:1}
 .lp-links a,.lp .lp-nav-btn{color:#e8e8ed}
@@ -78,7 +79,8 @@ background:#fff;color:var(--ink);min-height:100vh;overflow-x:clip;font:400 17px/
 .lp-done{font-weight:600;margin:28px 0 0}
 .lp-small{font-size:14px;margin:20px 0 0;color:var(--dim)}
 .lp-foot{background:var(--parchment);color:var(--dim);border-top:1px solid var(--line);padding:22px 0;font-size:12px;letter-spacing:-.01em}
-.lp-foot-in{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 20px}
+.lp-foot-name{display:inline-flex;align-items:center;gap:8px}
+.lp-foot-in{align-items:center;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 20px}
 
 /* sign in, create account, reset password (AuthPage.jsx) */
 .lp-auth{display:flex;flex-direction:column;background:var(--parchment)}
@@ -86,6 +88,7 @@ background:#fff;color:var(--ink);min-height:100vh;overflow-x:clip;font:400 17px/
 .lp-auth-main{flex:1;display:grid;place-items:start center;padding:64px 20px}
 .lp-auth-card{width:100%;max-width:440px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:40px 32px;animation:lp-in .45s cubic-bezier(.2,.7,.2,1)}
 .lp .lp-auth-card h1{font-size:34px;line-height:1.1;margin:0;max-width:none}
+.lp-auth-card .logo{display:block;margin:0 0 14px -6px}
 .lp-auth-row{font-size:14px;margin:18px 0 0;color:var(--dim)}
 .lp-auth-switch{font-size:14px;margin:24px 0 0;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);text-align:center}
 @keyframes lp-in{from{opacity:0;transform:translateY(16px)}}
