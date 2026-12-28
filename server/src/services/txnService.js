@@ -109,14 +109,17 @@ export async function editEntry(uid, id, body) {
 
 /**
  * Changes the category of several entries at once: changes = [{id, category}]. Each needs the same permission as
- * editing it. Nothing is saved unless every change is allowed.
+ * editing it. Nothing is saved unless every change is allowed. With `from` on a change, an entry that is gone or no longer
+ * in that category is left alone (used by the run over every month, and to undo it).
  */
 export async function recategorise(uid, changes) {
     if (!Array.isArray(changes) || !changes.length) fail(400, "Pick at least one entry to change");
     if (changes.length > 500) fail(400, "Change up to 500 entries at a time");
     const wanted = new Map(changes.map((c) => [String(c?.id), c?.category]));
-    const entries = await db.txn.findMany({ where: { id: { in: [...wanted.keys()] } } });
-    if (entries.length !== wanted.size) fail(404, "Some of these entries are gone. Reload and try again.");
+    const from = new Map(changes.filter((c) => c?.from !== undefined).map((c) => [String(c.id), c.from]));
+    const found = await db.txn.findMany({ where: { id: { in: [...wanted.keys()] } } });
+    const entries = found.filter((t) => !from.has(t.id) || (t.category ?? "Other") === from.get(t.id));
+    if ([...wanted.keys()].some((id) => !from.has(id) && !found.some((t) => t.id === id))) fail(404, "Some of these entries are gone. Reload and try again.");
     const access = new Map(); // account id -> usableAccount's answer and the family's categories
     for (const accountId of new Set(entries.map((t) => t.accountId))) {
         const account = await usableAccount(uid, accountId);
