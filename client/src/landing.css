@@ -1,0 +1,119 @@
+/* The signed-out pages (Landing.jsx, AuthPage.jsx): always light, apart from the app's theme.
+   Full-width tiles alternate white, parchment and near-black; the change of colour is the divider. One blue marks
+   everything clickable. No gradients, and one shadow, only under pictures of the app. */
+.lp{--blue:#0066cc;--focus:#0071e3;--sky:#2997ff;--ink:#1d1d1f;--dim:#333;--line:#e0e0e0;--parchment:#f5f5f7;--tile:#272729;
+background:#fff;color:var(--ink);min-height:100vh;overflow-x:clip;font:400 17px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;letter-spacing:-.022em;-webkit-font-smoothing:antialiased}
+.lp-wrap{max-width:1068px;margin:0 auto;padding:0 22px}
+.lp a{color:inherit;text-decoration:none}
+.lp p,.lp span{color:inherit}
+.lp button{font-family:inherit;letter-spacing:inherit}
+.lp button:hover{filter:none;transform:none}
+.lp :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.lp-dark :focus-visible,.lp-nav :focus-visible{outline-color:var(--sky)}
+.lp h1,.lp h2{font-weight:600;color:inherit;text-wrap:balance}
+.lp h1{font-size:56px;line-height:1.07;letter-spacing:-.02em;margin:0 auto;max-width:16ch}
+.lp h2{font-size:40px;line-height:1.1;letter-spacing:-.018em;margin:0 auto;max-width:22ch}
+
+/* buttons: blue pills; they shrink a little when pressed */
+.lp .lp-btn,.lp-ask form button,.lp-auth-card form button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--blue);background:var(--blue);color:#fff;font-weight:400;font-size:17px;cursor:pointer;transition:transform .15s}
+.lp .lp-ghost{background:transparent;color:var(--blue)}
+.lp .lp-btn:active,.lp-ask form button:active,.lp-auth-card form button:active{transform:scale(.95)}
+.lp .lp-small-btn{min-height:32px;padding:0 15px;font-size:14px}
+.lp .lp-link{background:none;border:0;padding:0;min-height:0;color:var(--blue);font:inherit;cursor:pointer}
+.lp .lp-link:hover{text-decoration:underline}
+
+/* the thin black bar, then the frosted one that stays in view */
+.lp .lp-nav{display:block;position:relative;top:auto;padding:0;border:0;background:#000;color:#fff;z-index:21}
+.lp-nav-in{display:flex;align-items:center;gap:20px;height:44px;max-width:1068px;margin:0 auto;padding:0 22px;font-size:12px;letter-spacing:-.01em}
+.lp-logo{display:inline-flex;align-items:center;min-height:44px}
+.lp-links{display:flex;justify-content:center;gap:clamp(14px,2.2vw,28px);flex:1}
+.lp-links a,.lp .lp-nav-btn{color:#e8e8ed}
+.lp-links a:hover,.lp .lp-nav-btn:hover{color:#fff}
+.lp .lp-nav-btn{background:none;border:0;padding:0;min-height:44px;font-size:12px;font-weight:400;white-space:nowrap}
+.lp .lp-menu{display:none;width:44px;margin-right:-13px;place-items:center}
+.lp-subnav{position:sticky;top:0;z-index:20;background:rgba(245,245,247,.92);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
+.lp-subnav-in{display:flex;align-items:center;gap:22px;height:52px;max-width:1068px;margin:0 auto;padding:0 22px}
+.lp-name{font-size:21px;font-weight:600;letter-spacing:-.01em;margin-right:auto}
+.lp .lp-code{font-size:14px}
+
+/* tiles */
+.lp-tile{padding:80px 0;text-align:center;scroll-margin-top:52px}
+.lp-light{background:#fff}.lp-parchment{background:var(--parchment)}
+.lp-dark{background:var(--tile);color:#fff;--dim:#ccc}
+.lp-lead{font-size:24px;line-height:1.35;letter-spacing:-.012em;margin:14px auto 0;max-width:34em;text-wrap:pretty}
+.lp-tile:not(.lp-hero) .lp-lead{font-size:21px;line-height:1.4;color:var(--dim)}
+.lp-hero .lp-lead{font-size:28px;line-height:1.2;max-width:25em}
+.lp-ctas{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:26px 0 0}
+.lp-caption{font-size:14px;color:var(--dim);margin:28px 0 0}
+.lp-show{position:relative;max-width:920px;margin:52px auto 0;padding:0 6% 5% 0}
+.lp-screen,.lp-phone{overflow:hidden;background:#000;box-shadow:3px 5px 30px rgba(0,0,0,.22)}
+.lp-screen{border-radius:8px}
+.lp-screen>*{display:block;width:100%;aspect-ratio:1280/800;object-fit:cover;object-position:top}
+.lp-phone{position:absolute;right:0;bottom:0;width:22%;padding:5px;border-radius:26px}
+.lp-phone>*{display:block;width:100%;aspect-ratio:390/844;object-fit:cover;object-position:top;border-radius:21px}
+.lp-points{list-style:none;margin:56px auto 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 40px;text-align:left}
+.lp-n4{grid-template-columns:repeat(2,minmax(0,1fr));max-width:860px}
+.lp-points b,.lp-list b{display:block;font-weight:600;line-height:1.24;margin-bottom:6px}
+.lp-points span,.lp-list span{color:var(--dim)}
+
+/* two white cards */
+.lp-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:1068px}
+.lp-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:40px 32px;text-align:left;scroll-margin-top:72px}
+.lp .lp-card h2{font-size:28px;line-height:1.15;margin:0}
+.lp-sub{color:var(--dim);margin:12px 0 0}
+.lp-list{list-style:none;margin:24px 0 0;padding:0}
+.lp-list li{padding:16px 0;border-top:1px solid var(--line)}.lp-list li:last-child{padding-bottom:0}
+
+.lp-num-row{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.lp-num-row strong{display:block;font-size:40px;font-weight:600;line-height:1.1;letter-spacing:-.02em}
+.lp-num-row span{display:block;font-size:14px;line-height:1.43;color:var(--dim);margin:6px auto 0;max-width:18ch}
+
+/* forms: the invite request, and sign in */
+.lp-ask{max-width:480px;margin:0 auto}
+.lp-ask form,.lp-auth-card form{display:grid;gap:12px;margin-top:28px;text-align:left}
+.lp-ask input,.lp-auth-card input{width:100%;height:44px;border-radius:999px;border:1px solid #86868b;background:#fff;color:var(--ink);padding:0 20px;font-size:17px;letter-spacing:inherit}
+.lp-ask input:focus,.lp-auth-card input:focus{outline:2px solid var(--focus);outline-offset:0;border-color:transparent}
+.lp .pw input{padding-right:48px}
+.lp .error{color:#b42318;font-size:14px;margin:0}.lp .error:empty{display:none}
+.lp-done{font-weight:600;margin:28px 0 0}
+.lp-small{font-size:14px;margin:20px 0 0;color:var(--dim)}
+.lp-foot{background:var(--parchment);color:var(--dim);border-top:1px solid var(--line);padding:22px 0;font-size:12px;letter-spacing:-.01em}
+.lp-foot-in{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 20px}
+
+/* sign in, create account, reset password (AuthPage.jsx) */
+.lp-auth{display:flex;flex-direction:column;background:var(--parchment)}
+.lp .lp-auth-home{font-size:14px;font-weight:600;margin-right:auto}
+.lp-auth-main{flex:1;display:grid;place-items:start center;padding:64px 20px}
+.lp-auth-card{width:100%;max-width:440px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:40px 32px;animation:lp-in .45s cubic-bezier(.2,.7,.2,1)}
+.lp .lp-auth-card h1{font-size:34px;line-height:1.1;margin:0;max-width:none}
+.lp-auth-row{font-size:14px;margin:18px 0 0;color:var(--dim)}
+.lp-auth-switch{font-size:14px;margin:24px 0 0;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);text-align:center}
+@keyframes lp-in{from{opacity:0;transform:translateY(16px)}}
+
+/* sections fade in on scroll (useReveal in Landing.jsx) */
+.lp-reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
+.lp-reveal.in{opacity:1;transform:none}
+.lp-d1{transition-delay:.08s}.lp-d2{transition-delay:.16s}.lp-d3{transition-delay:.24s}
+@media(prefers-reduced-motion:reduce){.lp-reveal{opacity:1;transform:none;transition:none}}
+
+@media(max-width:1068px){.lp h1{font-size:40px}.lp-hero .lp-lead{font-size:24px}.lp h2{font-size:34px}}
+@media(max-width:833px){
+.lp-logo{margin-right:auto}
+.lp .lp-menu{display:grid}
+.lp-links{display:none;position:absolute;top:44px;left:0;right:0;background:#000;flex-direction:column;gap:0;padding:4px 22px 18px;font-size:17px}
+.lp-links.open{display:flex}
+.lp-links a{padding:10px 0;min-height:44px;border-top:1px solid #333}.lp-links a:first-child{border:0}
+.lp-tile{padding:56px 0}
+.lp-tile:not(.lp-hero) .lp-lead{font-size:19px}
+.lp-show{margin-top:36px;padding:0 10% 12% 0}.lp-phone{width:32%;border-radius:18px;padding:4px}.lp-phone>*{border-radius:14px}
+.lp-points,.lp-n4{grid-template-columns:minmax(0,1fr);gap:22px;margin-top:40px;max-width:480px}
+.lp-num-row{grid-template-columns:repeat(2,1fr);row-gap:32px}
+/* the two cards start stacked like a deck and slide apart once scrolled into view (useDeck in Landing.jsx) */
+.lp-more-grid{display:block}
+.lp-card{position:relative;padding:28px 22px}
+.lp-card:first-child{margin-bottom:20px}
+.lp-card+.lp-card{transition:margin-top .7s cubic-bezier(.2,.7,.2,1)}
+.lp-more-grid.deck .lp-card+.lp-card{margin-top:calc(-1 * var(--lift,0px))}
+.lp-auth-main{padding:32px 16px}.lp-auth-card{padding:28px 22px}
+}
+@media(max-width:640px){.lp h1{font-size:34px}.lp h2{font-size:28px}.lp .lp-card h2{font-size:24px}.lp-hero .lp-lead{font-size:21px}.lp .lp-code{display:none}}

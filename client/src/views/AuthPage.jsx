@@ -36,12 +36,11 @@ export default function AuthPage({ start = "signin", onDone, onBack }) {
     return (
         <div className="lp lp-auth">
             <header className="lp-nav">
-                <div className="lp-wrap lp-nav-in">
-                    <button className="lp-logo lp-plain" onClick={onBack}>
-                        <img src="/favicon.svg" alt="" width="26" height="26" />
+                <div className="lp-nav-in">
+                    <button className="lp-nav-btn lp-auth-home" onClick={onBack}>
                         ManeLekka
                     </button>
-                    <button className="lp-btn lp-ghost" onClick={onBack}>
+                    <button className="lp-nav-btn" onClick={onBack}>
                         Back to home
                     </button>
                 </div>
