@@ -475,3 +475,5 @@ small.orig{display:block;color:var(--dim);font-size:.74rem}
 .new-cats{display:grid;gap:.6rem;width:100%;margin:.6rem 0 1rem;padding:.8rem;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
 .new-cat{display:flex;flex-wrap:wrap;gap:.4rem .6rem;align-items:center}.new-cat input{flex:1 1 150px;min-width:0}.new-cat small{flex:1 1 100%}
 .sorted-counts{list-style:none;margin:0;padding:0}.sorted-counts li{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-top:1px solid var(--line)}.sorted-counts .badge{margin-left:.5rem}
+.card-count{display:grid;gap:.6rem;margin:.9rem 0;padding:.8rem 1rem;border:1px solid var(--line);border-radius:12px}.card-count legend{padding:0 .4rem;font-weight:600}
+.card-count label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.6rem;align-items:start;cursor:pointer}.card-count label span{display:grid}.card-count small{color:var(--dim)}.card-count input{accent-color:var(--teal);width:18px;height:18px;margin-top:.15rem}

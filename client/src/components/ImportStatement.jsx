@@ -42,6 +42,8 @@ export default function ImportStatement({ ws, close }) {
     const [accountId, setAccountId] = useState("");
     const [result, setResult] = useState(null);
     const [ai, setAi] = useState(null); // {ready, cost}: cost only for app admins
+    // on a card statement: whether its purchases or the bill that pays for them count as the expense
+    const [count, setCount] = useState(localStorage.cardCount === "bill" ? "bill" : "purchases");
     const [sorting, setSorting] = useState(false);
     const [sorted, setSorted] = useState(null); // {done, left, used}
 
@@ -178,6 +180,8 @@ export default function ImportStatement({ ws, close }) {
 
     const chosen = rows.filter((r) => r.pick);
     const target = usable.find((a) => a.id === accountId);
+    const onCard = found?.kind === "card" && (accountId === NEW_CARD || !!target?.card); // a card account: the choice applies
+    const byBill = onCard && count === "bill";
     const newCardName = `${found?.bank ?? "My"} credit card`;
 
     // amounts read from the statement are in the account's own currency
@@ -202,6 +206,7 @@ export default function ImportStatement({ ws, close }) {
                 accountId: into,
                 source: `${found.bank ?? "Bank"} ${found.kind === "card" ? "credit card statement" : "account statement"}`,
                 closing: closing && useClosing ? closing : undefined,
+                count: found.kind === "card" ? count : undefined,
                 rows: chosen.map((r) => ({
                     date: r.date,
                     amount: r.amount,
@@ -212,6 +217,7 @@ export default function ImportStatement({ ws, close }) {
                 })),
             });
             if (found.kind !== "card") localStorage.lastAccount = into;
+            else localStorage.cardCount = count;
             setResult(reply);
         } catch (e) {
             setError(e.message);
@@ -240,6 +246,18 @@ export default function ImportStatement({ ws, close }) {
                         {result.skipped > 0 && ` ${result.skipped} ${result.skipped === 1 ? "was" : "were"} already there, so ${result.skipped === 1 ? "it was" : "they were"} skipped.`}
                         </>}
                     </p>
+                    {result.switched > 0 && result.undone === undefined && (
+                            <p>
+                                {result.switched} {result.switched === 1 ? "purchase" : "purchases"} already there now {result.switched === 1 ? "counts" : "count"}{" "}
+                                {byBill ? "through the bill payment instead." : "as expenses."}
+                            </p>
+                        )}
+                        {byBill && result.undone === undefined && !result.bills?.counted.length && (
+                            <p className="insight-warn">
+                                No payment of this bill is in the app yet, so this spending is not counted anywhere until you add it or import your bank
+                                statement.
+                            </p>
+                        )}
                     {result.balance && result.undone === undefined && (
                         <p className="dim">
                             The account's balance now matches the statement: {amt(result.balance.closing)} on {day(result.balance.date)}.
@@ -248,7 +266,7 @@ export default function ImportStatement({ ws, close }) {
                                 : " The entries recorded already added up to it."}
                         </p>
                     )}
-                    {result.undone === undefined && <BillsNote bills={result.bills} />}
+                    {result.undone === undefined && <BillsNote bills={result.bills} byBill={byBill} />}
                     <div className="form-actions">
                         <button onClick={close}>Done</button>
                         <button className="ghost" onClick={restart}>
@@ -365,7 +383,30 @@ export default function ImportStatement({ ws, close }) {
                             Choose a card account, or change its type to Credit card in Settings first.
                         </p>
                     )}
-                    {ai?.ready && (waiting.length > 0 || sorted) && (
+                    {onCard && (
+                        <fieldset className="card-count">
+                            <legend>What should count as your expense?</legend>
+                            <label>
+                                <input type="radio" name="card-count" checked={count === "purchases"} onChange={() => setCount("purchases")} />
+                                <span>
+                                    <b>The purchases on this statement</b>
+                                    <small>Each one in its own category, on the day you bought it. The bill payment is not counted.</small>
+                                </span>
+                            </label>
+                            <label>
+                                <input type="radio" name="card-count" checked={count === "bill"} onChange={() => setCount("bill")} />
+                                <span>
+                                    <b>The credit card bill payment</b>
+                                    <small>
+                                        One amount, under Credit card bill, on the day you paid it. The purchases are saved but not counted. The payment
+                                        has to be in the app too, from your bank statement or added by hand.
+                                    </small>
+                                </span>
+                            </label>
+                            <small className="dim">To change your mind later, import the same statement again and pick the other one.</small>
+                        </fieldset>
+                    )}
+                    {!byBill && ai?.ready && (waiting.length > 0 || sorted) && (
                         <div className="import-ai">
                             {waiting.length > 0 && !sorted && (
                                 <>
@@ -487,7 +528,7 @@ export default function ImportStatement({ ws, close }) {
                         </table>
                     </div>
                     <p className="dim import-sum">
-                        {chosen.length} selected: {amt(sum("out"))} expenses
+                        {chosen.length} selected: {amt(sum("out"))} {byBill ? "in purchases, saved but not counted as expenses" : "expenses"}
                         {data.canIncome && `, ${amt(sum("in"))} income`}
                         {sum("transfer") > 0 && `, ${amt(sum("transfer"))} in transfers`}
                         {sum("bill") > 0 && `, ${amt(sum("bill"))} in card bills`}. Transfers are saved but left out of totals.
@@ -512,7 +553,7 @@ export default function ImportStatement({ ws, close }) {
 }
 
 /** What happened to the card bills this import touched. */
-function BillsNote({ bills }) {
+function BillsNote({ bills, byBill }) {
     if (!bills) return null;
     const list = (rows) => (rows.length <= 3 ? rows.map((b) => `${money(b.amount)} on ${day(b.date)}`).join(", ") : `${rows.length} bills, ${money(rows.reduce((n, b) => n + b.amount, 0))}`);
     const cards = [...new Set(bills.covered.map((b) => b.card))].join(", ");
@@ -523,8 +564,8 @@ function BillsNote({ bills }) {
             )}
             {bills.counted.length > 0 && (
                 <p>
-                    Card {bills.counted.length === 1 ? "bill" : "bills"} counted as an expense for now: {list(bills.counted)}. If you import that card's
-                    statement, its purchases are counted instead.
+                    Card {bills.counted.length === 1 ? "bill" : "bills"} counted as an expense{byBill ? "" : " for now"}: {list(bills.counted)}.{!byBill && ` If you import that card's
+                    statement, its purchases can be counted instead.`}
                 </p>
             )}
         </>
