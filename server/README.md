@@ -64,4 +64,6 @@ In the Claude Console, open **Workload identity > Connect workload > Custom OIDC
 | Audience | `https://api.anthropic.com` |
 | Scope | `workspace:developer` |
 
-Then set `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID` on Vercel (Production). They are IDs, not secrets. They are used instead of `ANTHROPIC_API_KEY` when both are set. Renaming the Vercel team or project changes the subject, so update the rule then. Locally, use a key.
+**Then raise the maximum token lifetime on the issuer to 2 hours (7200 seconds).** The default is 1 hour, and Vercel's function tokens last 2, so every sign-in would be refused.
+
+Then set `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID` on Vercel (Production); `ANTHROPIC_SERVICE_ACCOUNT_ID` is optional, and `ANTHROPIC_WORKSPACE_ID` is needed only if the rule covers several workspaces. They are IDs, not secrets. They are used instead of `ANTHROPIC_API_KEY` when both are set. Renaming the Vercel team or project changes the subject, so update the rule then. Locally, use a key. If sign-in fails, the reason is in the Console under Workload identity, history.
