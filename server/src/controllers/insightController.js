@@ -10,4 +10,4 @@ export const settle = handle((req) => cardService.settleShown(req.uid, req.param
 export const get = handle((req) => insightService.getInsight(req.uid, req.params.id, req.query.month));
 export const write = handle((req) => insightService.writeInsight(req.uid, req.params.id, req.body?.month));
 export const sortInfo = handle((req) => sortService.sortInfo(req.uid, req.params.id, req.query.count));
-export const sort = handle((req) => sortService.sortRows(req.uid, req.params.id, req.body?.rows));
+export const sort = handle((req) => sortService.sortRows(req.uid, req.params.id, req.body?.rows, req.body?.month));

@@ -82,6 +82,7 @@ r.delete("/accounts/:id", account.remove);
 r.post("/txns", txn.create);
 r.post("/txns/import", importLimiter, importMany); // entries approved from a statement
 r.delete("/imports/:id", removeImport); // undo one statement import
+r.patch("/txns", txn.recategorise); // {changes: [{id, category}]} several entries at once
 r.patch("/txns/:id", txn.edit); // category and description
 r.delete("/txns/:id", txn.remove);
 

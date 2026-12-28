@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { PasswordField } from "./Form.jsx";
+import NewCategories from "./NewCategories.jsx";
 import { credit, money, moneyIn, day, usedSoFar } from "../format.js";
 import { firstRule } from "../statement/rules.js";
 import { guessCategory } from "../quickAdd.js";
@@ -139,7 +140,7 @@ export default function ImportStatement({ ws, close }) {
         setError("");
         try {
             const reply = await api(`/orgs/${ws.sel}/sort`, {
-                rows: batch.map((r) => ({ direction: r.type, amount: r.amount, text: r.description, original: r.original })),
+                rows: batch.map((r) => ({ direction: r.type, amount: r.amount, text: r.description, original: r.original, date: r.date })),
             });
             const answer = new Map(batch.map((r, i) => [r.id, reply.categories[i]]));
             setRows((list) =>
@@ -150,7 +151,7 @@ export default function ImportStatement({ ws, close }) {
                 }),
             );
             const done = reply.categories.filter(Boolean).length;
-            setSorted({ done, left: batch.length - done, used: reply.used ?? null });
+            setSorted({ done, left: batch.length - done, used: reply.used ?? null, ideas: reply.ideas ?? [], ids: batch.map((r) => r.id) });
             if (ai?.cost) api(`/orgs/${ws.sel}/sort?count=0`).then(setAi).catch(() => {});
         } catch (e) {
             setError(e.message);
@@ -374,7 +375,8 @@ export default function ImportStatement({ ws, close }) {
                                     <small>
                                         {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
                                         Sends the descriptions and amounts of {waiting.length} {waiting.length === 1 ? "entry" : "entries"} to Anthropic's Claude, without
-                                        long numbers or UPI addresses. A description can still name a person. Your rules and changes are kept.
+                                        long numbers or UPI addresses. A description can still name a person.{data.canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."} Your
+                                        rules and changes are kept.
                                     </small>
                                 </>
                             )}
@@ -384,6 +386,16 @@ export default function ImportStatement({ ws, close }) {
                                     {sorted.left > 0 && ` ${sorted.left} did not say what ${sorted.left === 1 ? "it was" : "they were"} for, so check ${sorted.left === 1 ? "its category" : "their categories"}.`}
                                     {sorted.used != null && ai.cost && <small> That used {credit(sorted.used, ai.cost)}. Used so far: {usedSoFar(ai.cost)}.</small>}
                                 </p>
+                            )}
+                            {sorted && (
+                                <NewCategories
+                                    ws={ws}
+                                    ideas={sorted.ideas}
+                                    use={(idea, name) => {
+                                        const ids = new Set(idea.rows.map((i) => sorted.ids[i]));
+                                        setRows((l) => l.map((r) => (ids.has(r.id) && !r.touched && dirOf(r) === idea.direction ? { ...r, category: name, ai: true, unsorted: false } : r)));
+                                    }}
+                                />
                             )}
                         </div>
                     )}
