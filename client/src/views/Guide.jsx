@@ -222,6 +222,7 @@ export default function Guide({ ws }) {
                         <Ui>Sort "Other" with AI</Ui> above the list suggests better categories from the descriptions. Pick another
                         category in the filter to sort that one instead. Nothing changes until you approve it. If the
                         same kind of entry keeps landing under Other, the Super Owner is offered a new category for it: one click adds it.
+                        <Ui>Sort every month</Ui> does all months in one go, without a check, and can be undone on the same device.
                     </li>
                     <li>
                         To add a whole month at once, choose <Ui>Import a statement</Ui> and pick a PDF passbook or credit card

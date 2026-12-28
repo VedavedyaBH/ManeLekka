@@ -474,3 +474,4 @@ small.orig{display:block;color:var(--dim);font-size:.74rem}
 .recat input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;margin-top:.15rem}
 .new-cats{display:grid;gap:.6rem;width:100%;margin:.6rem 0 1rem;padding:.8rem;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
 .new-cat{display:flex;flex-wrap:wrap;gap:.4rem .6rem;align-items:center}.new-cat input{flex:1 1 150px;min-width:0}.new-cat small{flex:1 1 100%}
+.sorted-counts{list-style:none;margin:0;padding:0}.sorted-counts li{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-top:1px solid var(--line)}.sorted-counts .badge{margin-left:.5rem}

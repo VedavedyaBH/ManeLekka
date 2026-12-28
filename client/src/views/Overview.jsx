@@ -4,6 +4,7 @@ import Form from "../components/Form.jsx";
 import { api } from "../api.js";
 import Modal from "../components/Modal.jsx";
 import Recategorise from "../components/Recategorise.jsx";
+import SortEveryMonth from "../components/SortEveryMonth.jsx";
 import ImportStatement from "../components/ImportStatement.jsx";
 import { Legend, Trend, Spend } from "../components/Charts.jsx";
 import { money, moneyIn, rupees, share, same, day, change } from "../format.js";
@@ -619,6 +620,7 @@ function Entries({ ws }) {
     const { data } = ws;
     const [open, setOpen] = useState(null);
     const [sorting, setSorting] = useState(null); // the entries being sorted with AI: {from, entries, skipped}
+    const [everyMonth, setEveryMonth] = useState(false); // the run over all months is open
     const [page, setPage] = useState(0);
     // filters: direction, one category, and search words; they apply to this month's entries in the browser
     const [dir, setDir] = useState("all");
@@ -678,12 +680,14 @@ function Entries({ ws }) {
                     )}
                 </div>
             )}
-            {toSort.length > 0 && (
+            {(toSort.length > 0 || data.canAddCategory) && (
                 <div className="recat-start">
-                    <button type="button" className="ghost" onClick={startSort}>Sort "{from}" with AI</button>
-                    <small className="dim">{toSort.length} {toSort.length === 1 ? "entry" : "entries"} under {from}. You check the new categories first.</small>
+                    {toSort.length > 0 && <button type="button" className="ghost" onClick={startSort}>Sort "{from}" with AI</button>}
+                    {data.canAddCategory && <button type="button" className="ghost" onClick={() => setEveryMonth(true)}>Sort every month</button>}
+                    {toSort.length > 0 && <small className="dim">{toSort.length} {toSort.length === 1 ? "entry" : "entries"} under {from} this month. You check the new categories first.</small>}
                 </div>
             )}
+            {everyMonth && <SortEveryMonth ws={ws} close={() => setEveryMonth(false)} />}
             {list.length ? (
                 <>
                 <div className="scroll">
