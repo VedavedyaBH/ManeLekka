@@ -21,8 +21,11 @@ const KINDS = ["normal", "transfer"]; // between-houses entries are added by han
  * they show as imported and can be removed together. With `closing` {balance, date} (the statement's closing balance,
  * for the account's holder, or anyone on a joint account) the import also anchors the account's balance: from then on
  * it is that balance plus later entries, until a later statement's closing balance. Removing the import removes that.
+ * On a card's statement `count` says what counts as the expense: "purchases" (the default) or "bill". With "bill" the
+ * purchases are saved as transfers, so the bill that pays for them is counted. Importing the same statement again with
+ * the other answer switches the entries an import added before (`switched`).
  * Card bills are then settled (cardService): one whose purchases are in the app is not counted again.
- * Returns {ok, added, skipped, importId, balance: {closing, date, was} | null, bills: {covered, counted}}.
+ * Returns {ok, added, skipped, importId, switched, balance: {closing, date, was} | null, bills: {covered, counted}}.
  */
 export async function importEntries(uid, body) {
     const { accountId, rows } = body ?? {};
@@ -49,27 +52,33 @@ export async function importEntries(uid, body) {
         return { date: r.date, amount: amount.toFixed(2), direction, kind, category: r.category, note: note || null };
     });
 
+    const count = account.card && ["purchases", "bill"].includes(body.count) ? body.count : null;
+    if (count === "bill") for (const r of clean) if (r.direction === "out") r.kind = "transfer";
+
     // skip what is already there: each existing entry cancels one matching row (amounts as the bank shows them)
     const dates = clean.map((r) => r.date).sort();
     const existing = await db.txn.findMany({
         where: { accountId: account.id, date: { gte: new Date(dates[0]), lte: new Date(dates.at(-1)) } },
-        select: { date: true, amount: true, origAmount: true, direction: true },
+        select: { id: true, date: true, amount: true, origAmount: true, direction: true, kind: true, importId: true },
     });
     const key = (date, amount, direction) => `${date}|${Number(amount).toFixed(2)}|${direction}`;
     const seen = new Map();
     for (const t of existing) {
         const k = key(t.date.toISOString().slice(0, 10), t.origAmount ?? t.amount, t.direction);
-        seen.set(k, (seen.get(k) ?? 0) + 1);
+        seen.set(k, [...(seen.get(k) ?? []), t]);
     }
+    const flip = [];
     const fresh = clean.filter((r) => {
         const k = key(r.date, r.amount, r.direction);
-        if (!seen.get(k)) return true;
-        seen.set(k, seen.get(k) - 1);
+        const old = seen.get(k)?.shift();
+        if (!old) return true;
+        // the other answer this time: imported purchases change sides, with the categories just chosen
+        if (count && old.importId && r.direction === "out" && old.kind !== "interhouse" && old.kind !== r.kind) flip.push({ id: old.id, kind: r.kind, category: r.category });
         return false;
     });
 
     const closing = readClosing(body.closing, account.mine);
-    if (!fresh.length && !closing) return { ok: true, added: 0, skipped: clean.length, importId: null, balance: null, bills: null };
+    if (!fresh.length && !closing && !flip.length) return { ok: true, added: 0, skipped: clean.length, importId: null, switched: 0, balance: null, bills: null };
     // what the app made the balance on the closing date, with these entries but before this statement's balance
     let was = null;
     if (closing) {
@@ -93,6 +102,8 @@ export async function importEntries(uid, body) {
     );
     const source = String(body.source ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || null; // "HDFC Bank card statement"
     const batch = await db.$transaction(async (tx) => {
+        for (const { id, ...data } of flip) await tx.txn.update({ where: { id }, data });
+        if (!fresh.length && !closing) return null; // only switched: no new import to undo
         const b = await tx.importBatch.create({
             data: { accountId: account.id, userId: uid, source, ...(closing ? { closing: closing.balance.toFixed(2), closingOn: new Date(closing.date) } : {}) },
         });
@@ -104,8 +115,8 @@ export async function importEntries(uid, body) {
     });
     // this statement's own card bills, and on a card's statement the bills that pay for these purchases
     let bills = null;
-    if (fresh.length) {
-        const days = fresh.map((r) => r.date).sort();
+    if (fresh.length || flip.length) {
+        const days = (flip.length ? clean : fresh).map((r) => r.date).sort();
         // the entries are saved by now, so a failure here must not look like a failed import
         bills = await settleBills(uid, account, billsNear(account, days[0], days.at(-1))).catch((e) => (console.error("card bills not settled:", e.message), null));
     }
@@ -113,7 +124,8 @@ export async function importEntries(uid, body) {
         ok: true,
         added: fresh.length,
         skipped: clean.length - fresh.length,
-        importId: batch.id,
+        importId: batch?.id ?? null,
+        switched: flip.length,
         balance: closing ? { closing: closing.balance, date: closing.date, was } : null,
         bills,
     };
