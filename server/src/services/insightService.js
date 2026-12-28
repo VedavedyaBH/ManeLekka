@@ -54,6 +54,40 @@ async function figures(uid, orgId, month) {
     return { s, all, ids, currency: rootOf(orgs, orgId).currency ?? "INR", categories: compare(s.categories, s.months) };
 }
 
+/**
+ * The reader's own shop orders in the month: the products that cost most, with how often they were ordered and what they
+ * came to in earlier months (null = none recorded). Only items attached to a counted payment, so they are part of the
+ * expenses. Nobody else's summary has them. null when there are none.
+ */
+async function ordersFor(uid, month, s) {
+    const items = await db.orderItem.findMany({
+        where: { order: { userId: uid }, txn: { AND: [s.where, { direction: "out" }] } },
+        select: { name: true, quantity: true, amount: true, category: true, orderId: true, txn: { select: { date: true } } },
+    });
+    const at = (i) => i.txn.date.toISOString().slice(0, 7);
+    const now = items.filter((i) => at(i) === month);
+    if (!now.length) return null;
+    const earlier = s.months.slice(0, -1).map((m) => m.month).filter((m) => items.some((i) => at(i) === m));
+    const sum = (rows) => round(rows.reduce((n, i) => n + Number(i.amount), 0));
+    const products = Map.groupBy(now, (i) => i.name);
+    return {
+        orders: new Set(now.map((i) => i.orderId)).size,
+        total: sum(now),
+        different_products: products.size,
+        products: [...products]
+            .map(([name, rows]) => ({
+                name: scrub(name, 90),
+                category: rows[0].category,
+                amount: sum(rows),
+                times_ordered: new Set(rows.map((i) => i.orderId)).size,
+                units: rows.reduce((n, i) => n + i.quantity, 0),
+                earlier_months: Object.fromEntries(earlier.map((m) => [m, sum(items.filter((i) => i.name === name && at(i) === m)) || null])),
+            }))
+            .sort((a, b) => b.amount - a.amount)
+            .slice(0, 25),
+    };
+}
+
 /** What is sent to the AI: amounts, category names and the largest entries' descriptions. No names of people or houses. */
 async function factsFor(uid, month, { s, all, ids, currency, categories }) {
     const [from, to] = period(month);
@@ -63,8 +97,9 @@ async function factsFor(uid, month, { s, all, ids, currency, categories }) {
         where: { AND: [s.where, { date: { gte: from, lt: to }, direction: "out", account: { orgId: { in: ids }, OR: visibleTo(uid) } }, { account: { OR: [{ sharing: "shared" }, { ownerId: uid }] } }] },
         orderBy: { amount: "desc" },
         take: 20,
-        select: { id: true, date: true, amount: true, category: true, note: true },
+        select: { id: true, date: true, amount: true, category: true, note: true, orderItems: { select: { category: true } } },
     });
+    const shop = await ordersFor(uid, month, s);
     const now = s.months.at(-1);
     const hadCards = s.months.slice(0, -1).filter((m) => m.card > 0).length >= 2;
     const seen = s.months.findIndex((m) => m.income || m.spent); // leave out empty months before the first entry
@@ -88,12 +123,13 @@ async function factsFor(uid, month, { s, all, ids, currency, categories }) {
             change: c.change,
             earlier_months: Object.fromEntries(c.seen.map((x) => [x.month, x.amount])),
         })),
+        ...(shop ? { shop_orders: shop } : {}),
         notable_entries: top
             .filter((t) => !bills.has(t.id))
             .slice(0, 15)
             .map((t) => ({
                 date: t.date.toISOString().slice(0, 10),
-                category: t.category,
+                category: [...new Set(t.orderItems.map((i) => i.category))].join(", ") || t.category, // an order can cover several
                 description: scrub(t.note),
                 amount: Number(t.amount),
             })),

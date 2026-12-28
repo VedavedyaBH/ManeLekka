@@ -9,6 +9,7 @@ import * as member from "../controllers/memberController.js";
 import * as account from "../controllers/accountController.js";
 import * as txn from "../controllers/txnController.js";
 import * as category from "../controllers/categoryController.js";
+import * as order from "../controllers/orderController.js";
 import * as link from "../controllers/linkController.js";
 import * as grant from "../controllers/grantController.js";
 import * as invite from "../controllers/inviteController.js";
@@ -76,6 +77,13 @@ r.delete("/orgs/:id/categories", category.remove); // Super Owner
 r.post("/orgs/:id/links", link.share);
 r.delete("/orgs/:id/links/:viewerOrgId", link.stop);
 r.get("/shared", link.sharedWithMe);
+
+// Shop orders (Amazon): only the person who imported them sees them
+r.get("/orgs/:id/orders", order.list);
+r.post("/orgs/:id/orders/check", order.check); // which have a payment in the app; saves nothing
+r.post("/orgs/:id/orders", importLimiter, order.save);
+r.patch("/order-items", order.setItems); // {changes: [{id, category}]}
+r.delete("/orders/imports/:id", order.undo);
 
 // Accounts and entries
 r.post("/orgs/:id/accounts", account.create);

@@ -88,6 +88,7 @@ The user message is JSON worked out by the app. How to read it:
 - "month_in_progress" true means the month is not over: say "so far", and do not call a category low just because the month is young.
 - "card_bill_missing" true means this month's card bill is not recorded yet, so the month looks cheaper than it was. Say so.
 - "notable_entries" are the largest single entries, a sample and not the full list.
+- "shop_orders", when present, is what the reader bought from Amazon this month. It is already inside the expenses and categories: never add it to them. "products" are the ones that cost most, not all of them; "earlier_months" is what the same product came to then, null meaning none recorded. Use it to say what a category was really spent on, and give it a highlight or a tip when a product or a repeat purchase stands out. Shorten product names to plain words ("curd", not the full listing).
 
 Rules:
 - State only what the JSON shows. Never guess at why something changed, and never suggest that an entry may be missing, late, wrong or misfiled. No "could be", "perhaps", "probably" or "might explain". If a notable entry shows the reason, name the entry; otherwise give the change and stop there.

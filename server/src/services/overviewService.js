@@ -11,6 +11,7 @@ import { sharedBy } from "./linkService.js";
 import { isAppAdmin } from "./inviteService.js";
 import { rulesFor, canEditRule } from "./ruleService.js";
 import { netWorthFor } from "./netWorthService.js";
+import { shares } from "./splitService.js";
 import {
     totals,
     contributions,
@@ -74,6 +75,7 @@ export async function getOverview(uid, id, month, scope) {
         include: {
             account: { include: { owner: true } },
             counterOrg: { select: { name: true } },
+            orderItems: { include: { order: { select: { userId: true, number: true } } }, orderBy: { amount: "desc" } },
             import: { select: { id: true, source: true, createdAt: true, _count: { select: { txns: true } } } },
         },
         orderBy: { date: "desc" },
@@ -98,6 +100,11 @@ export async function getOverview(uid, id, month, scope) {
             amount: Number(t.amount), // in the home currency
             // an account in another currency: the amount as the bank shows it, and the rate used
             orig: t.currency ? { amount: Number(t.origAmount), currency: t.currency, rate: Number(t.rate) } : null,
+            // a shop order: how its items divide the amount (everyone), and the items themselves (only who imported them)
+            split: t.orderItems.length ? shares(t.orderItems, t.amount) : null,
+            order: t.orderItems[0]?.order.userId === uid
+                ? { number: t.orderItems[0].order.number, items: t.orderItems.map((i) => ({ id: i.id, name: i.name, quantity: i.quantity, amount: Number(i.amount), category: i.category })) }
+                : null,
             // from a statement import: which one, and how many entries it added (for "delete the whole import")
             imported: t.import && {
                 id: t.import.id,

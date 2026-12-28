@@ -27,6 +27,7 @@ async function earlierOthers(uid, ids, month, skip) {
     const rows = await db.txn.findMany({
         where: {
             category: "Other",
+            orderItems: { none: {} }, // an order already divides it
             kind: "normal",
             note: { not: null },
             date: { gte: period(months[0])[0], lt: period(month)[1] },
@@ -159,6 +160,7 @@ async function allOthers(uid, root, orgs) {
             direction: "out",
             kind: "normal",
             OR: [{ category: "Other" }, { category: null }],
+            orderItems: { none: {} },
             account: { orgId: { in: below(orgs, root.id) }, AND: [{ OR: [{ sharing: "shared" }, { ownerId: uid }] }] },
         },
         orderBy: { date: "desc" },

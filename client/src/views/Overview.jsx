@@ -500,7 +500,7 @@ function EntryDetails({ t, ws, close }) {
         );
     const rows = [
         ["Date", longDay(t.date)],
-        ["Category", t.category || "Other"],
+        ["Category", t.split ? t.split.map((s) => `${s.name} ${money(s.amount)}`).join(", ") : t.category || "Other"],
         ["Description", t.note || <span className="dim">No description</span>],
         t.orig && ["In " + t.orig.currency, `${moneyIn(t.orig.amount, t.orig.currency)} at ${t.orig.rate} each`],
         ["Account", `${t.account} (${t.holder})`],
@@ -571,6 +571,17 @@ function EntryDetails({ t, ws, close }) {
                     </div>
                 ))}
             </dl>
+            {t.order && (
+                <>
+                    <h3>What you bought</h3>
+                    <ul className="order-list">
+                        {t.order.items.map((i) => (
+                            <li key={i.id}><span>{i.name}<small>{i.quantity > 1 && `${i.quantity} of these, `}{i.category}</small></span><b>{money(i.amount)}</b></li>
+                        ))}
+                    </ul>
+                    <p className="dim"><small>Only you see the items. Change their categories in Insights, Orders.</small></p>
+                </>
+            )}
         </Modal>
     );
 }
@@ -609,12 +620,14 @@ const DIRS = [["all", "All"], ["in", "Income"], ["out", "Expenses"]];
 
 /** True when the entry has every word of the search in its category, description, account or amount. */
 function matches(t, words) {
-    const hay = [t.category, t.note, t.account, t.holder, t.imported?.source, String(t.amount), t.orig && String(t.orig.amount)]
+    const hay = [t.category, ...(t.split ?? []).map((s) => s.name), ...(t.order?.items ?? []).map((i) => i.name), t.note, t.account, t.holder, t.imported?.source, String(t.amount), t.orig && String(t.orig.amount)]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
     return words.every((w) => hay.includes(w));
 }
+
+const inCategory = (t, name) => (t.split ? t.split.some((s) => s.name === name) : t.category === name);
 
 function Entries({ ws }) {
     const { data } = ws;
@@ -628,9 +641,9 @@ function Entries({ ws }) {
     const [q, setQ] = useState("");
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const list = data.entries.filter(
-        (t) => (dir === "all" || t.direction === dir) && (!cat || t.category === cat) && (!words.length || matches(t, words)),
+        (t) => (dir === "all" || t.direction === dir) && (!cat || inCategory(t, cat)) && (!words.length || matches(t, words)),
     );
-    const cats = [...new Set(data.entries.filter((t) => dir === "all" || t.direction === dir).map((t) => t.category || "Other"))].sort();
+    const cats = [...new Set(data.entries.filter((t) => dir === "all" || t.direction === dir).flatMap((t) => t.split?.map((s) => s.name) ?? [t.category || "Other"]))].sort();
     const filtered = dir !== "all" || !!cat || words.length > 0;
     const pages = Math.ceil(list.length / PAGE);
     useEffect(() => setPage(0), [ws.month, ws.sel, dir, cat, q]);
@@ -639,7 +652,7 @@ function Entries({ ws }) {
     const total = (d) => list.filter((t) => t.direction === d).reduce((s, t) => s + t.amount, 0);
     // Sort with AI works on what the filters show: the chosen category, or "Other" when none is chosen
     const from = cat || "Other";
-    const toSort = list.filter((t) => t.canDelete && (t.category || "Other") === from);
+    const toSort = list.filter((t) => t.canDelete && !t.split && (t.category || "Other") === from);
     const startSort = () => {
         const entries = toSort.filter((t) => t.note?.trim());
         setSorting({ from, entries, skipped: toSort.length - entries.length });
@@ -713,7 +726,7 @@ function Entries({ ws }) {
                                 >
                                     <td>{day(t.date)}</td>
                                     <td className="left">
-                                        {t.category}
+                                        {t.split ? t.split.map((s) => s.name).join(", ") : t.category}
                                         {t.imported && <span className="badge imported" title={t.imported.source || "From a statement"}>Imported</span>}
                                         {(ws.data.linked || []).includes(t.category) && (
                                             <span className="badge imported" title="Moves money on the balance sheet. Not counted as income or expense.">

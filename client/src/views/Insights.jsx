@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Spend, Trend } from "../components/Charts.jsx";
+import NewCategories from "../components/NewCategories.jsx";
+import OrderItems from "../components/OrderItems.jsx";
 import RowMenu from "../components/RowMenu.jsx";
 import { credit, day, money, rupees, usedSoFar } from "../format.js";
 
@@ -32,16 +34,15 @@ function useData(path) {
 export default function Insights({ ws }) {
     const { data } = ws;
     const [tab, setTab] = useState("summary");
-    const show = data.canManage ? tab : "cards"; // the summary is for the people who run the house
+    const show = data.canManage || tab !== "summary" ? tab : "cards"; // the summary is for the people who run the house
     return (
         <>
-            {data.canManage && (
-                <div className="segmented insight-tabs" role="group" aria-label="Show">
-                    <button type="button" aria-pressed={show === "summary"} onClick={() => setTab("summary")}>Monthly summary</button>
-                    <button type="button" aria-pressed={show === "cards"} onClick={() => setTab("cards")}>Credit cards</button>
-                </div>
-            )}
-            {show === "summary" ? <Summary ws={ws} /> : <Cards ws={ws} />}
+            <div className="segmented insight-tabs" role="group" aria-label="Show">
+                {data.canManage && <button type="button" aria-pressed={show === "summary"} onClick={() => setTab("summary")}>Monthly summary</button>}
+                <button type="button" aria-pressed={show === "cards"} onClick={() => setTab("cards")}>Credit cards</button>
+                <button type="button" aria-pressed={show === "orders"} onClick={() => setTab("orders")}>Orders</button>
+            </div>
+            {show === "summary" ? <Summary ws={ws} /> : show === "cards" ? <Cards ws={ws} /> : <Orders ws={ws} />}
         </>
     );
 }
@@ -126,7 +127,7 @@ function Summary({ ws: { sel, month } }) {
                         <>
                             <button disabled={working} onClick={write}>{working ? "Writing, about half a minute..." : writeLabel}</button>
                             <p><small>
-                                Sends this house's totals, category names and largest entries' descriptions to Anthropic's Claude. Account names, people's names on
+                                Sends this house's totals, category names and largest entries' descriptions to Anthropic's Claude, with the names and prices of what you ordered from Amazon, if you imported that. Account names, people's names on
                                 accounts and long numbers are left out, but a description can still name a shop or a person.
                             </small></p>
                         </>
@@ -298,6 +299,101 @@ function Cards({ ws }) {
                 {d.unlisted > 0 && <p><small>{d.unlisted} more on accounts that share only their totals.</small></p>}
             </section>
         </>
+    );
+}
+
+/** The person's own shop orders of the month, with what each item was filed under. */
+function Orders({ ws }) {
+    const { sel, month, data: { categories, linked = [], canAddCategory } } = ws;
+    const { data: d, error, reload } = useData(`/orgs/${sel}/orders`);
+    const [msg, setMsg] = useState("");
+    const [draft, setDraft] = useState({}); // item id -> the category the AI suggests or the person chose, until saved
+    const [ai, setAi] = useState(null);
+    const [sorted, setSorted] = useState(null); // {done, left, used, ideas, items}
+    const [busy, setBusy] = useState("");
+    const list = (d?.orders ?? []).filter((o) => o.date.startsWith(month)).map((o) => ({ ...o, items: o.items.map((i) => ({ ...i, saved: i.category, category: draft[i.id] ?? i.category })) }));
+    const items = list.flatMap((o) => o.items);
+    const others = items.filter((i) => i.category === "Other").slice(0, 500); // the server's limit
+    const different = new Set(others.map((i) => i.name.toLowerCase())).size;
+    const changes = items.filter((i) => i.category !== i.saved).map((i) => ({ id: i.id, category: i.category }));
+    useEffect(() => {
+        setDraft({});
+        setSorted(null);
+        setMsg("");
+    }, [month, sel]);
+    useEffect(() => {
+        if (different) api(`/orgs/${sel}/sort?count=${different}`).then(setAi).catch(() => {});
+    }, [sel, different]);
+    if (error) return <p className="error">{error}</p>;
+    if (!d) return <section className="card" aria-busy="true"><p>Loading your orders...</p></section>;
+    const waiting = d.orders.filter((o) => !o.balance && o.items.some((i) => !i.entry)).length;
+    const work = async (what, fn) => {
+        setBusy(what);
+        setMsg("");
+        try {
+            await fn();
+        } catch (e) {
+            setMsg(e.message);
+        }
+        setBusy("");
+    };
+    const save = () =>
+        work("save", async () => {
+            await api("/order-items", { changes }, "PATCH");
+            reload();
+            setSorted(null);
+            ws.refresh();
+        });
+    const sort = () =>
+        work("sort", async () => {
+            const r = await api(`/orgs/${sel}/sort`, { month, rows: others.map((i) => ({ direction: "out", amount: i.amount, text: i.name })) });
+            const found = {};
+            others.forEach((i, k) => names.includes(r.categories[k]) && r.categories[k] !== "Other" && (found[i.id] = r.categories[k]));
+            setDraft((old) => ({ ...old, ...found }));
+            setSorted({ done: Object.keys(found).length, left: others.length - Object.keys(found).length, used: r.used ?? null, ideas: r.ideas ?? [], items: others });
+        });
+    const names = categories.out.filter((n) => !linked.includes(n));
+    return (
+        <section className="card">
+            <h2>Amazon orders in {monthLong(month)}</h2>
+            <p><small>
+                Only you see these. An order divides its payment between the categories of its items; the total stays the same.
+                {waiting > 0 && ` ${waiting} ${waiting === 1 ? "order is" : "orders are"} waiting for a payment, over all months. They attach when you import the statement that shows it.`} Your monthly summary uses the ones that are paid.
+            </small></p>
+            {ai?.ready && others.length > 0 && !sorted && (
+                <div className="ai-sort">
+                    <button type="button" className="ghost" disabled={!!busy} onClick={sort}>{busy === "sort" ? "Sorting..." : "Sort \"Other\" items with AI"}</button>
+                    <p><small>
+                        {ai.cost && <><b>Uses about {credit(ai.cost.estimate, ai.cost)} of your Claude credit.</b> Used so far: {usedSoFar(ai.cost)}. </>}
+                        Sends the names and prices of {others.length} {others.length === 1 ? "item" : "items"} and your category names to Anthropic's Claude. You check the result before it is saved.
+                        {canAddCategory && " Descriptions under Other from the past six months go along, to spot a category worth adding."}
+                    </small></p>
+                </div>
+            )}
+            {sorted && (
+                <>
+                    <p role="status">
+                        {sorted.done ? `Found a category for ${sorted.done} ${sorted.done === 1 ? "item" : "items"}. Open the orders to check, then save.` : "None of the names say clearly where they belong."}
+                        {sorted.left > 0 && sorted.done > 0 && ` ${sorted.left} stay under Other.`}
+                        {sorted.used != null && ai?.cost && <small> That used {credit(sorted.used, ai.cost)}.</small>}
+                    </p>
+                    <NewCategories ws={ws} ideas={sorted.ideas} use={(idea, name) => setDraft((old) => ({ ...old, ...Object.fromEntries(idea.rows.map((k) => [sorted.items[k].id, name])) }))} />
+                </>
+            )}
+            {msg && <p className="error">{msg}</p>}
+            {list.map((o) => {
+                const paid = o.items.filter((i) => i.entry), at = paid[0]?.entry;
+                const status = o.balance ? "Paid from Amazon balance, not counted" : !at ? "Waiting for its payment, not counted" : `${paid.length < o.items.length ? "Partly paid" : "Paid"} ${day(at.date)} from ${at.account}`;
+                return <OrderItems key={o.id} order={o} status={status} off={!at} names={names} set={(i, c) => setDraft((old) => ({ ...old, [i.id]: c }))} />;
+            })}
+            {changes.length > 0 && (
+                <div className="form-actions order-save">
+                    <button key="save" type="button" disabled={!!busy} onClick={save}>{busy === "save" ? "Saving..." : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}</button>
+                    <button key="cancel" type="button" className="ghost" disabled={!!busy} onClick={() => (setDraft({}), setSorted(null))}>Cancel</button>
+                </div>
+            )}
+            {!list.length && <p>{d.orders.length ? "No orders this month." : "No orders yet. Import Amazon's Order History.csv with Import a statement on the Home tab."}</p>}
+        </section>
     );
 }
 

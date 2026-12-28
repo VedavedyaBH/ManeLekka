@@ -9,6 +9,7 @@ import { period, lastMonths, buckets } from "../utils/dates.js";
 import { label } from "../utils/labels.js";
 import { need, seesAll } from "./accessService.js";
 import { netWorthFor } from "./netWorthService.js";
+import { splits, withSplits } from "./splitService.js";
 import { subtreeIds } from "./treeService.js";
 
 // Categories linked to an investment or a loan anywhere in the family. Money filed under them moves between cash and
@@ -130,20 +131,16 @@ export async function getTrend(uid, orgId, month, step, scope) {
     );
 }
 
-/** Expenses grouped by category, biggest first. */
+/** Expenses grouped by category, biggest first. An order's items divide the payment they belong to. */
 export const spendByCategory = async (where) =>
-    (
-        await db.txn.groupBy({
+    withSplits(
+        (await db.txn.groupBy({
             by: ["category"],
             _sum: { amount: true },
             where: { AND: [where, { direction: "out" }] },
-        })
-    )
-        .map((r) => ({
-            name: r.category || "Other",
-            amount: Number(r._sum.amount),
-        }))
-        .sort((a, b) => b.amount - a.amount);
+        })).map((r) => ({ name: r.category || "Other", amount: Number(r._sum.amount) })),
+        await splits(where),
+    ).sort((a, b) => b.amount - a.amount);
 
 /** The data behind the Report tab: this month and this quarter, line by line. */
 export async function getReport(uid, orgId, month, scope) {
@@ -157,17 +154,16 @@ export async function getReport(uid, orgId, month, scope) {
         const rows = await db.txn.groupBy({
             by: ["category", "direction"],
             _sum: { amount: true },
-            where,
+            where: { AND: [where, { direction: "in" }] },
         });
         return {
             ...sums,
             from: range[0],
             to: new Date(range[1] - 1),
-            lines: rows.map((r) => ({
-                category: r.category || "Other",
-                direction: r.direction,
-                amount: Number(r._sum.amount),
-            })),
+            lines: [
+                ...(await spendByCategory(where)).map((r) => ({ category: r.name, direction: "out", amount: r.amount })),
+                ...rows.map((r) => ({ category: r.category || "Other", direction: r.direction, amount: Number(r._sum.amount) })),
+            ],
             people: await contributions(where),
         };
     };

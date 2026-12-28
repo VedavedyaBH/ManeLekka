@@ -10,6 +10,7 @@ import { categoriesFor } from "./categoryService.js";
 import { balancesFor } from "./netWorthService.js";
 import { convert, homeOf, rateOn } from "./fxService.js";
 import { billsNear, settleBills } from "./cardService.js";
+import { addedByOrders, matchOrders } from "./orderService.js";
 
 const MAX_ROWS = 500;
 const NOTE_MAX = 200;
@@ -25,7 +26,7 @@ const KINDS = ["normal", "transfer"]; // between-houses entries are added by han
  * purchases are saved as transfers, so the bill that pays for them is counted. Importing the same statement again with
  * the other answer switches the entries an import added before (`switched`).
  * Card bills are then settled (cardService): one whose purchases are in the app is not counted again.
- * Returns {ok, added, skipped, importId, switched, balance: {closing, date, was} | null, bills: {covered, counted}}.
+ * Returns {ok, orders (shop orders that found their payment), added, skipped, importId, switched, balance: {closing, date, was} | null, bills: {covered, counted}}.
  */
 export async function importEntries(uid, body) {
     const { accountId, rows } = body ?? {};
@@ -67,11 +68,14 @@ export async function importEntries(uid, body) {
         const k = key(t.date.toISOString().slice(0, 10), t.origAmount ?? t.amount, t.direction);
         seen.set(k, [...(seen.get(k) ?? []), t]);
     }
+    // expenses added from an order carry the order's date, a few days off the bank's: the same payment, so not added again
+    const byOrder = await addedByOrders(account.id, dates);
     const flip = [];
     const fresh = clean.filter((r) => {
         const k = key(r.date, r.amount, r.direction);
         const old = seen.get(k)?.shift();
-        if (!old) return true;
+        if (old) byOrder.drop(old.id);
+        if (!old) return !(r.direction === "out" && byOrder.take(r));
         // the other answer this time: imported purchases change sides, with the categories just chosen
         if (count && old.importId && r.direction === "out" && old.kind !== "interhouse" && old.kind !== r.kind) flip.push({ id: old.id, kind: r.kind, category: r.category });
         return false;
@@ -123,8 +127,11 @@ export async function importEntries(uid, body) {
         // the entries are saved by now, so a failure here must not look like a failed import
         bills = await settleBills(uid, account, billsNear(account, days[0], days.at(-1))).catch((e) => (console.error("card bills not settled:", e.message), null));
     }
+    // shop orders that were waiting for one of these payments
+    const orders = fresh.length ? await matchOrders(uid, { orgs, roles, root: rootOf(orgs, account.orgId) }).catch((e) => (console.error("orders not matched:", e.message), 0)) : 0;
     return {
         ok: true,
+        orders,
         added: fresh.length,
         skipped: clean.length - fresh.length,
         importId: batch?.id ?? null,
