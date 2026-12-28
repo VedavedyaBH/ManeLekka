@@ -50,6 +50,41 @@ export function parseAmount(text) {
     return { value, mark };
 }
 
+// ICICI's card statements store the amounts they print in letters (H to P for 1 to 9, Q for 0), and lay an invisible copy
+// in plain digits over them that is wrong (each amount divided by 1.2). The letters are what the page shows.
+const CODED = /^`?([H-Q]{1,3}(?:,[H-Q]{2,3})*\.[H-Q]{2})( ?cr)?$/i;
+const decode = (s) => s.replace(/[H-Q]/g, (c) => "QHIJKLMNOP".indexOf(c));
+
+/** The text as the page shows it: pieces printed twice in one place kept once, and coded amounts put in digits. */
+function asPrinted(items) {
+    const near = new Map(); // page and line -> what is kept there
+    const at = (i, dy = 0) => `${i.page} ${Math.round(i.y / 2) + dy}`;
+    const around = (i) => [-1, 0, 1].flatMap((d) => near.get(at(i, d)) ?? []).filter((o) => Math.abs(o.y - i.y) < 1.5);
+    const kept = [];
+    for (const i of items) {
+        const text = i.str.trim();
+        if (!text || around(i).some((o) => o.str.trim() === text && Math.abs(o.x - i.x) < 3)) continue;
+        kept.push(i);
+        near.set(at(i), [...(near.get(at(i)) ?? []), i]);
+    }
+    const coded = kept.filter((i) => CODED.test(i.str.trim()));
+    if (coded.length < 3) return kept; // a stray word in capitals
+    const wrong = new Set(), marked = new Set();
+    for (const c of coded)
+        for (const o of around(c)) {
+            const a = !coded.includes(o) && parseAmount(o.str);
+            if (!a || Math.min(o.x + o.w, c.x + c.w) - Math.max(o.x, c.x) < 5) continue; // not over it
+            wrong.add(o);
+            if (a.mark === "cr") marked.add(c);
+        }
+    return kept
+        .filter((i) => !wrong.has(i))
+        .map((i) => {
+            const m = coded.includes(i) && i.str.trim().match(CODED);
+            return m ? { ...i, str: decode(m[1]) + (m[2] || marked.has(i) ? " Cr" : "") } : i;
+        });
+}
+
 /** Groups positioned text pieces ({str, x, y, w, page}) into lines, top to bottom, left to right. */
 export function toLines(items) {
     const lines = [];
@@ -127,6 +162,7 @@ export function findColumns(lines) {
 // Lines that are not entries. Dated lines are skipped only for the balance carried in or out.
 const SKIP_DATED = /\b(opening balance|closing balance|balance (b\/f|c\/f|brought|carried)|brought forward|carried forward|b\/f|c\/f)\b/i;
 const SKIP = /\b(opening balance|closing balance|balance (b\/f|c\/f|brought|carried)|brought forward|carried forward|b\/f|c\/f|grand total|total|statement summary|previous balance|total (amount )?due|minimum (amount )?due)\b/i;
+const FOOTNOTE = /^\W*international spends\b/i;
 const CARD = /\b(credit card|card ?no\.?|card number|minimum (amount )?due|total (amount )?due|payment due date)\b/i;
 // The bank, from its name near the top of page 1 (first match wins, so longer names come before the shorter
 // ones they contain: "Union Bank of India" before "Bank of India", "South Indian Bank" before "Indian Bank").
@@ -346,11 +382,11 @@ const DATES = /\b(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})|\d{1,2}[\s-]?[a-z]{3,9
 const looseDate = (s) => parseDate(s.replace(/^([a-z]+) (\d{1,2}), ?(\d{4})$/i, "$2 $1 $3").replace(/'/g, ""));
 
 /**
- * What a card statement prints about itself: {from, to, due}, its period, statement date and total due, each null when it
- * is not found. A value stands to the right of its label, or under it: the nearest one within three lines.
+ * What a card statement prints about itself: {from, to, due, bought, paid}: its period, statement date, total due, and what
+ * its purchases and its payments and credits add up to, each null when it is not found. A value stands to the right of its label, or under it: the nearest one within three lines.
  */
 function cardStatement(lines, rows) {
-    const head = lines.filter((l) => l.page <= 2 && !l.cells.some((c) => c.str.trim().length > 70)); // no fine print
+    const head = lines.filter((l) => l.page <= 2).map((l) => ({ ...l, cells: l.cells.filter((c) => c.str.trim().length <= 70) })).filter((l) => l.cells.length); // no fine print
     const flat = head.map((l) => {
         const at = [];
         let text = "";
@@ -375,7 +411,6 @@ function cardStatement(lines, rows) {
                 if (under.length) {
                     const best = Math.min(...under.map((v) => v.off));
                     if (best < 70) return under.slice(under.findIndex((v) => v.off === best));
-                    break;
                 }
             }
         }
@@ -397,7 +432,8 @@ function cardStatement(lines, rows) {
     const days = (a, b) => (new Date(b) - new Date(a)) / 86400000;
     if (to && last && (to < last || days(last, to) > 45)) from = to = null;
     if (from && (days(from, to) > 70 || days(from, to) < 5)) from = null;
-    return { from, to, due };
+    const sum = (label) => find(label, money)[0]?.value ?? null;
+    return { from, to, due, bought: sum(/purchases? ?\/ ?(?:charges|debits)/i), paid: sum(/payments? ?\/ ?credits/i) };
 }
 
 const ownName = (sentence, holder) => {
@@ -406,14 +442,16 @@ const ownName = (sentence, holder) => {
 };
 
 export function readStatement(items) {
-    const lines = toLines(items);
+    const lines = toLines(asPrinted(items));
     const all = lines.map((l) => l.text).join("\n");
 
     // the bank's name from the top of the first page (descriptions further down name other banks' cards)
     const top = lines.filter((l) => l.page === 1).slice(0, 8).map((l) => l.text).join("\n");
     // some statements never print the bank's name, only its IFSC code ("RTGS/NEFT IFSC : HDFC0001234")
     const ifsc = lines.filter((l) => l.page === 1).slice(0, 40).map((l) => l.text).join(" ").match(/\bifsc\b[^A-Z]{0,12}([A-Z]{4})0[A-Z0-9]{6}/i)?.[1]?.toUpperCase();
-    const bank = BANKS.find(([, re]) => re.test(top))?.[0] ?? IFSC_BANKS[ifsc] ?? null;
+    // or, on a card's statement, only in its small print ("ICICI Bank Credit Card GST Number")
+    const own = lines.filter((l) => l.page === 1).map((l) => l.text.match(/(.{3,40}) credit card (?:gst|statement|account)/i)?.[1]).filter(Boolean).join("\n");
+    const bank = BANKS.find(([, re]) => re.test(top))?.[0] ?? IFSC_BANKS[ifsc] ?? BANKS.find(([, re]) => re.test(own))?.[0] ?? null;
     // the account holder, printed near the top ("MR. VEDAVEDYA B H"): money sent to or from the same name is a
     // move between their own accounts, not spending or income
     const holder = lines
@@ -431,7 +469,18 @@ export function readStatement(items) {
 
     const rows = [];
     let opening = null;
-    for (const line of entryLines(lines, Math.max(0, headerAt + 1))) {
+    // a side panel printed left of the table (ICICI cards) is not part of any entry; a serial number there is
+    const aside = (c) => cols.date !== undefined && c.x + (c.w || 0) < cols.date - 15 && !/^\d{1,4}\.?$/.test(c.str.trim());
+    // ICICI ends its table with this footnote; the rest of that page is small print
+    const ended = {};
+    for (const l of lines) if (FOOTNOTE.test(l.text)) ended[l.page] ??= l.y;
+    const table = lines.map((l, i) => {
+        if (i > headerAt && l.y <= (ended[l.page] ?? -Infinity)) return { ...l, cells: [] };
+        if (i <= headerAt || !l.cells.some(aside)) return l;
+        const cells = l.cells.filter((c) => !aside(c));
+        return { ...l, cells, text: cells.map((c) => c.str.trim()).join(" ") };
+    });
+    for (const line of entryLines(table.filter((l) => l.cells.length), Math.max(0, headerAt + 1))) {
         const ws = words(line);
         // money amounts on the line, with any Cr / Dr written as a separate word right after
         const amounts = [];
@@ -504,8 +553,8 @@ export function readStatement(items) {
         const description = ws
             .slice(from, firstAmount)
             .map((w) => w.str)
-            .filter((s) => !parseDate(s) && !/^\d+$/.test(s) && !/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) // no dates, serials, times
-            .filter((s) => !/^[+C₹l|]$/.test(s)) // signs and stray glyphs (HDFC's rupee sign comes through as "C")
+            .filter((s) => !parseDate(s) && !/^-?\d+$/.test(s) && !/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) // no dates, serials, times
+            .filter((s) => !/^[+C₹l|#]$/.test(s)) // signs and stray glyphs (HDFC's rupee sign comes through as "C")
             .join(" ");
         const row = {
             date,

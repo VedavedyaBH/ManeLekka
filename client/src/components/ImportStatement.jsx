@@ -88,7 +88,10 @@ export default function ImportStatement({ ws, close }) {
             const st = readStatement(items);
             if (!st.rows.length)
                 throw new Error("No entries found in this file. It may be a scanned image, or a layout this reader doesn't know yet.");
-            setFound({ kind: st.kind, bank: st.bank, closing: st.closing });
+            // a card's statement prints what its entries add up to: say so when what was read does not
+            const read = (dir) => st.rows.filter((r) => r.direction === dir).reduce((n, r) => n + r.amount, 0);
+            const off = [["purchases", st.statement?.bought, read("out")], ["payments and credits", st.statement?.paid, read("in")]].filter(([, says, got]) => says != null && Math.abs(says - got) >= 1);
+            setFound({ kind: st.kind, bank: st.bank, closing: st.closing, off });
             setPaper({ from: st.statement?.from ?? null, to: st.statement?.to ?? "", due: st.statement?.due ?? "" });
             setUseClosing(true);
             setSorted(null);
@@ -407,6 +410,12 @@ export default function ImportStatement({ ws, close }) {
                             Choose a card account, or change its type to Credit card in Settings first.
                         </p>
                     )}
+                    {found.off.map(([what, says, got]) => (
+                        <p key={what} className="insight-warn">
+                            The statement says its {what} come to {money(says)}, but the entries read here come to {money(got)}. Compare them with the PDF before
+                            adding them.
+                        </p>
+                    ))}
                     {onCard && (
                         <fieldset className="card-count">
                             <legend>What should count as your expense?</legend>
