@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { PasswordField } from "./Form.jsx";
+import ImportOrders from "./ImportOrders.jsx";
 import NewCategories from "./NewCategories.jsx";
 import { credit, money, moneyIn, day, usedSoFar } from "../format.js";
 import { firstRule } from "../statement/rules.js";
@@ -38,6 +39,7 @@ export default function ImportStatement({ ws, close }) {
     const [error, setError] = useState("");
     const [found, setFound] = useState(null); // {kind, bank, closing}
     const [useClosing, setUseClosing] = useState(true);
+    const [orders, setOrders] = useState(null); // an Amazon order file instead of a statement
     const [rows, setRows] = useState([]);
     const [accountId, setAccountId] = useState("");
     const [result, setResult] = useState(null);
@@ -95,6 +97,20 @@ export default function ImportStatement({ ws, close }) {
             setAccountId(acc);
         } catch (e) {
             setError(e.message);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function readOrderFile(f) {
+        setBusy(true);
+        setError("");
+        try {
+            const { readOrders } = await import("../statement/orders.js");
+            setOrders(readOrders(await f.text()));
+        } catch (e) {
+            setError(e.message);
+            setFile(null);
         } finally {
             setBusy(false);
         }
@@ -238,6 +254,7 @@ export default function ImportStatement({ ws, close }) {
         setError("");
     };
 
+    if (orders) return <ImportOrders ws={ws} file={orders} close={close} />;
     return (
         <section className="card import">
             <h2>Import a statement</h2>
@@ -261,6 +278,9 @@ export default function ImportStatement({ ws, close }) {
                                 statement.
                             </p>
                         )}
+                    {result.orders > 0 && result.undone === undefined && (
+                        <p>{result.orders} Amazon {result.orders === 1 ? "order" : "orders"} found {result.orders === 1 ? "its" : "their"} payment here.</p>
+                    )}
                     {result.balance && result.undone === undefined && (
                         <p className="dim">
                             The account's balance now matches the statement: {amt(result.balance.closing)} on {day(result.balance.date)}.
@@ -313,7 +333,7 @@ export default function ImportStatement({ ws, close }) {
                         <label className="file-pick">
                             <input
                                 type="file"
-                                accept=".pdf,application/pdf"
+                                accept=".pdf,application/pdf,.csv,text/csv"
                                 disabled={busy}
                                 onChange={(e) => {
                                     const f = e.target.files[0];
@@ -321,6 +341,7 @@ export default function ImportStatement({ ws, close }) {
                                     if (!f) return;
                                     if (f.size > 15e6) return setError("That file is too big. Pick a statement under 15 MB.");
                                     setFile(f);
+                                    if (/\.csv$/i.test(f.name)) return readOrderFile(f);
                                     read(f);
                                 }}
                             />
@@ -328,8 +349,8 @@ export default function ImportStatement({ ws, close }) {
                                 <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
                                 <path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3" />
                             </svg>
-                            <span>{file ? file.name : "Choose a PDF statement"}</span>
-                            <small>Bank passbook or credit card statement: HDFC, SBI, ICICI, Karnataka Bank and similar</small>
+                            <span>{file ? file.name : "Choose a statement or an Amazon order file"}</span>
+                            <small>A PDF from your bank or card, or Amazon's Order History.csv</small>
                         </label>
                     )}
                     {locked && (

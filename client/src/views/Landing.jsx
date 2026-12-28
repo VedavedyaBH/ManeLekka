@@ -72,6 +72,19 @@ const IMPORT = {
     ],
 };
 
+const SMART = {
+    id: "smart",
+    pill: "Smart insights",
+    title: "Your money, explained",
+    text: "Stop guessing where the month went. ManeLekka spots what changed, sorts the mess and shows you where you could save.",
+    points: [
+        ["A monthly summary you'll actually read", "What went up, what went down and simple ideas to spend less, in plain words."],
+        ["Card spending, counted once", "Add your bank and card statements. ManeLekka matches each bill to its purchases, so you see what you really spent."],
+        ["Goodbye, \"Other\"", "Let AI put unsorted expenses in the right place, and suggest a new category when you need one."],
+        ["See inside your Amazon orders", "One payment becomes groceries, health and home, item by item. Only you see what you bought."],
+    ],
+};
+
 const BALANCE = {
     id: "balance",
     pill: "Balance sheet",
@@ -85,7 +98,7 @@ const BALANCE = {
 };
 
 // Open sections (no card): heading and text beside the points, on alternate sides (lp-flip).
-const WIDE = [IMPORT, BALANCE];
+const WIDE = [IMPORT, SMART, BALANCE];
 
 const NUMBERS = [
     ["4", "roles, from Super Owner to viewer"],

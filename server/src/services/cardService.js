@@ -9,6 +9,7 @@
 //
 // A bill paid on 30 December or on 3 January is December's spending either way, but the Overview and the Report go by
 // the date money left the bank. spendingByMonth re-reads the same entries by the month of spending, for Insights only.
+import { splits } from "./splitService.js";
 import { db } from "../db.js";
 import { fail } from "../errors.js";
 import { below, rootOf } from "../utils/tree.js";
@@ -217,7 +218,7 @@ export async function spendingByMonth(ids, uid, month, all) {
     const { where } = await totals(ids, uid, range, all);
     const include = { account: { include: { owner: true } } };
     const visible = { orgId: { in: ids }, OR: visibleTo(uid) };
-    const [rows, cardRows, counted, moved, cardAccounts] = await Promise.all([
+    const [rows, cardRows, counted, moved, cardAccounts, moves] = await Promise.all([
         db.txn.groupBy({ by: ["date", "direction", "category"], _sum: { amount: true }, where }),
         db.txn.groupBy({
             by: ["date", "category"],
@@ -231,6 +232,7 @@ export async function spendingByMonth(ids, uid, month, all) {
             include,
         }),
         db.account.findMany({ where: { ...visible, card: true }, select: { name: true }, orderBy: { name: "asc" } }),
+        splits(where),
     ]);
 
     const income = new Map(), paid = new Map(), spent = new Map(), card = new Map(), purchases = new Map();
@@ -251,6 +253,11 @@ export async function spendingByMonth(ids, uid, month, all) {
         add(card, m, n);
         add(purchases, m, n);
         addTo(cardCategories, m, r.category, n);
+    }
+    // an order's items divide their payment between categories
+    for (const x of moves) {
+        addTo(categories, monthOf(x.date), x.category, x.amount);
+        if (x.card) addTo(cardCategories, monthOf(x.date), x.category, x.amount);
     }
     const bills = [...counted, ...moved].filter(isBill);
     for (const t of bills) {
@@ -306,7 +313,7 @@ export async function getCards(uid, orgId, month) {
         });
     return {
         months: s.months,
-        spend: [...(s.cardCategories.get(month) ?? [])].map(([name, amount]) => ({ name, amount: round(amount) })).sort((a, b) => b.amount - a.amount),
+        spend: [...(s.cardCategories.get(month) ?? [])].map(([name, amount]) => ({ name, amount: round(amount) })).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),
         cardAccounts: s.cardAccounts,
         bills,
         unlisted: inView.length - bills.length, // in the figures, but on summary-only accounts

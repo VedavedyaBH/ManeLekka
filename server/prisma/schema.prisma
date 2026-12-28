@@ -45,6 +45,7 @@ model User {
   mailPref    MailPref?
   mailLogs    MailLog[]
   insights    Insight[]
+  orders      Order[]
 }
 // Statements by email: one row per person who changed the defaults (no row = monthly and quarterly on, the 5th).
 model MailPref {
@@ -80,6 +81,7 @@ model Org {
   holdings   Holding[]
   rules      Rule[]
   insights   Insight[]
+  orders     Order[]
   currency   String       @default("INR") // the family's home currency (kept on the root group): every total is in it
 }
 model Membership {
@@ -140,8 +142,41 @@ model Txn {
   // set when the entry came from a statement import; removing the import removes its entries
   importId     String?      @db.Uuid
   import       ImportBatch? @relation(fields: [importId], references: [id], onDelete: SetNull)
+  orderItems   OrderItem[]  // what a shop order says was bought with this payment (splitService)
   @@index([accountId, date])
   @@index([importId])
+}
+
+// A shop order from Amazon's order file (orderService). Seen only by the person who imported it.
+model Order {
+  id      String      @id @default(uuid()) @db.Uuid
+  userId  String      @db.Uuid
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId   String      @db.Uuid // the family's root group
+  org     Org         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  batch   String      @db.Uuid // the import that added it, for undo
+  number  String
+  date    DateTime    @db.Date
+  until   DateTime    @db.Date // the day the last part was sent
+  balance Boolean     @default(false) // paid from shop balance or gift cards: no payment will show it
+  addedId String?     @db.Uuid // the expense this import added for it, when the person asked for that
+  items   OrderItem[]
+  @@unique([userId, orgId, number])
+  @@index([batch])
+}
+model OrderItem {
+  id       String  @id @default(uuid()) @db.Uuid
+  orderId  String  @db.Uuid
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  txnId    String? @db.Uuid // the payment it belongs to, once that is in the app
+  txn      Txn?    @relation(fields: [txnId], references: [id], onDelete: SetNull)
+  part     Int     @default(0) // which shipment: each may be charged by itself
+  name     String
+  quantity Int
+  amount   Decimal @db.Decimal(14, 2)
+  category String
+  @@index([orderId])
+  @@index([txnId])
 }
 
 // One statement import: which account it went into, who did it, and when. The file itself is never stored.
