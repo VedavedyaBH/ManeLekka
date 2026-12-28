@@ -298,6 +298,7 @@ function Orders({ ws }) {
     const { data: d, error, reload } = useData(`/orgs/${sel}/orders`);
     const [msg, setMsg] = useState("");
     const [draft, setDraft] = useState({}); // item id -> the category the AI suggests or the person chose, until saved
+    const [consent, dialog] = useAiConsent();
     const [ai, setAi] = useState(null);
     const [refused, setRefused] = useState(() => JSON.parse(localStorage.notPayments || "[]")); // "order payment" pairs answered No
     const [sorted, setSorted] = useState(null); // {done, left, ideas, items}
